@@ -540,7 +540,7 @@ function AppContent() {
         fontSize: '0.875rem'
       }}>
         <p style={{ margin: '0 0 8px 0' }}>
-          © {new Date().getFullYear()} IterioTech. All rights reserved.
+          © {new Date().getFullYear()} IterioTech by Jorge Vagarinho. All rights reserved.
         </p>
         <p style={{ margin: '0 0 8px 0', fontStyle: 'italic' }}>
           Building the future of application development, one iteration at a time.
