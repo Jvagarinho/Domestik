@@ -57,9 +57,19 @@ Built with modern web technologies and a focus on user experience, Domestik help
 
 ### 🎨 User Experience
 - **Multi-language Support**: Full support for English and Portuguese (PT/EN toggle)
-- **Responsive Design**: Optimized for desktop and mobile devices
+- **Responsive Design**: Full desktop and mobile layout, verified down to 320 px (see below)
 - **Dark/Light Mode**: Comfortable viewing in any lighting condition
 - **Demo Mode**: Try the app with sample data without creating an account
+
+### 📱 Mobile Layout
+The mobile layout was verified in a real browser at 375 px and 320 px:
+
+- **Headers wrap, never collide**: the app name and page titles (History, Clients, Users, Appointments) push their action buttons onto their own row instead of squeezing them against the title
+- **Bottom navigation pinned**: the tab bar sticks to the bottom of the screen while you scroll, with compact labels that truncate instead of overlapping their neighbours
+- **Dashboard reflows**: the monthly stats drop from three columns to two on narrow screens so large figures never overflow their cards
+- **Cards stay inside their box**: client, history and appointment rows move their actions (Edit, Archive, Confirm...) to a second row when space is tight and ellipsize long client names - no button ever spills past the card edge
+- **Full-screen dialogs**: forms and confirmation modals cover the entire viewport on mobile and scroll internally, wherever the page is scrolled to
+- **Touch targets**: action buttons keep a minimum 44 px touch area
 
 ### 🔐 Security & Privacy
 - **Secure Authentication**: Powered by Supabase Auth
