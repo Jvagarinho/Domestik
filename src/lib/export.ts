@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { ptBR, enUS } from 'date-fns/locale';
 import type { Service, Client } from '../types';
 
 interface ExportFilters {
@@ -29,9 +30,32 @@ const escapeHtml = (value: string): string =>
         "'": '&#39;'
     })[char] as string);
 
+// Descarrega um Blob e liberta o ObjectURL passado um momento.
+// Sem o revoke, cada export acumula memória até o utilizador fechar o separador.
+const downloadBlob = (blob: Blob, filename: string): void => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// Nome de ficheiro estável e sem caracteres problemáticos:
+// Domestik_2026-12_Report.csv (não depende do idioma nem de espaços/acentos)
+export const reportFileStem = (date: Date): string =>
+    `Domestik_${format(date, 'yyyy-MM')}`;
+
+// Nome do mês localizado: "dezembro 2026" em PT, "December 2026" em EN
+const monthLabel = (date: Date, language: 'en' | 'pt'): string =>
+    format(date, 'MMMM yyyy', { locale: language === 'pt' ? ptBR : enUS });
+
+// ---------------------------------------------------------------------------
+// Excel / CSV
+// ---------------------------------------------------------------------------
+
 export function exportToExcel(services: Service[], clients: Client[], language: 'en' | 'pt', selectedDate: Date): void {
     const currencySymbol = language === 'pt' ? '€' : '$';
-    const monthName = format(selectedDate, language === 'pt' ? 'MMMM yyyy' : 'MMMM yyyy');
 
     const rows = [
         [language === 'pt' ? 'Data' : 'Date', language === 'pt' ? 'Cliente' : 'Client', language === 'pt' ? 'Horas' : 'Hours', language === 'pt' ? 'Taxa/Hora' : 'Rate/Hr', language === 'pt' ? 'Total' : 'Total']
@@ -52,40 +76,69 @@ export function exportToExcel(services: Service[], clients: Client[], language: 
     const total = services.reduce((sum, s) => sum + s.total, 0);
     rows.push(['', '', '', language === 'pt' ? 'TOTAL' : 'TOTAL', `${currencySymbol}${total.toFixed(2)}`]);
 
-    const csvContent = toCsv(rows);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Domestik_${monthName}_Report.csv`;
-    link.click();
+    downloadBlob(
+        new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' }),
+        `${reportFileStem(selectedDate)}_Report.csv`,
+    );
 }
 
-export function exportToPDF(services: Service[], clients: Client[], language: 'en' | 'pt', selectedDate: Date, filters?: ExportFilters): void {
-    const currencySymbol = language === 'pt' ? '€' : '$';
-    const monthName = format(selectedDate, language === 'pt' ? 'MMMM yyyy' : 'MMMM yyyy');
+// ---------------------------------------------------------------------------
+// PDF (via janela de impressão: o browser guarda como PDF com "Guardar como PDF")
+// ---------------------------------------------------------------------------
 
-    const filterInfo = [];
+/**
+ * Constrói o HTML do relatório mensal - função pura, exportada para testes
+ * (src/lib/export.test.ts). Todo o texto introduzido pelo utilizador passa
+ * por escapeHtml antes de entrar no HTML.
+ */
+export function buildMonthlyReportHtml(
+    services: Service[],
+    clients: Client[],
+    language: 'en' | 'pt',
+    selectedDate: Date,
+    filters?: ExportFilters,
+): string {
+    const currencySymbol = language === 'pt' ? '€' : '$';
+    const monthName = monthLabel(selectedDate, language);
+
+    const filterInfo: string[] = [];
     if (filters?.filterClient && filters.getClientName) {
         filterInfo.push(`${language === 'pt' ? 'Cliente' : 'Client'}: ${escapeHtml(filters.getClientName(filters.filterClient))}`);
     }
     if (filters?.startDate) {
-        filterInfo.push(`${language === 'pt' ? 'De' : 'From'}: ${filters.startDate}`);
+        filterInfo.push(`${language === 'pt' ? 'De' : 'From'}: ${escapeHtml(filters.startDate)}`);
     }
     if (filters?.endDate) {
-        filterInfo.push(`${language === 'pt' ? 'Até' : 'To'}: ${filters.endDate}`);
+        filterInfo.push(`${language === 'pt' ? 'Até' : 'To'}: ${escapeHtml(filters.endDate)}`);
     }
     if (filters?.minValue) {
-        filterInfo.push(`${language === 'pt' ? 'Valor Mín.' : 'Min Value'}: ${currencySymbol}${filters.minValue}`);
+        filterInfo.push(`${language === 'pt' ? 'Valor Mín.' : 'Min Value'}: ${escapeHtml(`${currencySymbol}${filters.minValue}`)}`);
     }
     if (filters?.maxValue) {
-        filterInfo.push(`${language === 'pt' ? 'Valor Máx.' : 'Max Value'}: ${currencySymbol}${filters.maxValue}`);
+        filterInfo.push(`${language === 'pt' ? 'Valor Máx.' : 'Max Value'}: ${escapeHtml(`${currencySymbol}${filters.maxValue}`)}`);
     }
 
-    let html = `
+    const rowsHtml = services.map(service => {
+        const client = clients.find(c => c.id === service.client_id);
+        return `
+            <tr>
+                <td>${escapeHtml(service.date)}</td>
+                <td>${escapeHtml(client?.name ?? (language === 'pt' ? 'Desconhecido' : 'Unknown'))}</td>
+                <td>${service.time_worked}</td>
+                <td>${currencySymbol}${service.hourly_rate.toFixed(2)}</td>
+                <td>${currencySymbol}${service.total.toFixed(2)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    const total = services.reduce((sum, s) => sum + s.total, 0);
+
+    return `<!DOCTYPE html>
         <html>
         <head>
             <meta charset="utf-8">
             <style>
+                @page { size: A4; margin: 15mm; }
                 body { font-family: Arial, sans-serif; padding: 40px; color: #333; }
                 h1 { color: #2F4F4F; border-bottom: 3px solid #2F4F4F; padding-bottom: 10px; }
                 h2 { color: #555; margin-top: 30px; }
@@ -100,11 +153,18 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
                 .filter-info h3 { margin-top: 0; color: #1E40AF; }
                 .filter-info ul { margin: 10px 0; padding-left: 20px; }
                 .filter-info li { margin: 5px 0; }
+                /* Impressão: sem margens de ecrã (o @page trata disso) e sem
+                   cortar blocos a meio */
+                @media print {
+                    body { padding: 0; }
+                    .filter-info, .summary, h1, h2 { break-inside: avoid; }
+                    tr { break-inside: avoid; }
+                }
             </style>
         </head>
         <body>
-            <h1>${language === 'pt' ? 'Relatório Mensal' : 'Monthly Report'} - ${monthName}</h1>
-            
+            <h1>${language === 'pt' ? 'Relatório Mensal' : 'Monthly Report'} - ${escapeHtml(monthName)}</h1>
+
             ${filterInfo.length > 0 ? `
             <div class="filter-info">
                 <h3>${language === 'pt' ? 'Filtros Aplicados' : 'Applied Filters'}</h3>
@@ -113,7 +173,7 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
                 </ul>
             </div>
             ` : ''}
-            
+
             <h2>${language === 'pt' ? 'Resumo' : 'Summary'}</h2>
             <div class="summary">
                 <div class="summary-item">
@@ -126,7 +186,7 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
                 </div>
                 <div class="summary-item">
                     <span>${language === 'pt' ? 'Total Geral' : 'Grand Total'}:</span>
-                    <span>${currencySymbol}${services.reduce((sum, s) => sum + s.total, 0).toFixed(2)}</span>
+                    <span>${currencySymbol}${total.toFixed(2)}</span>
                 </div>
             </div>
 
@@ -142,174 +202,39 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
                     </tr>
                 </thead>
                 <tbody>
-    `;
-
-    services.forEach(service => {
-        const client = clients.find(c => c.id === service.client_id);
-        html += `
-            <tr>
-                <td>${service.date}</td>
-                <td>${escapeHtml(client?.name ?? (language === 'pt' ? 'Desconhecido' : 'Unknown'))}</td>
-                <td>${service.time_worked}</td>
-                <td>${currencySymbol}${service.hourly_rate.toFixed(2)}</td>
-                <td>${currencySymbol}${service.total.toFixed(2)}</td>
-            </tr>
-        `;
-    });
-
-    const total = services.reduce((sum, s) => sum + s.total, 0);
-    html += `
+    ${rowsHtml}
                 <tr class="total-row">
                     <td colspan="4">${language === 'pt' ? 'TOTAL GERAL' : 'GRAND TOTAL'}</td>
                     <td>${currencySymbol}${total.toFixed(2)}</td>
                 </tr>
                 </tbody>
             </table>
-            
+
             <p style="margin-top: 40px; color: #999; font-size: 12px; text-align: center;">
                 ${language === 'pt' ? 'Gerado por Domestik' : 'Generated by Domestik'} - ${format(new Date(), 'yyyy-MM-dd HH:mm')}
             </p>
         </body>
         </html>
     `;
-
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Domestik_${monthName}_Report.html`;
-    link.click();
-    
-    setTimeout(() => {
-        URL.revokeObjectURL(url);
-    }, 1000);
 }
 
-export function exportClientReportToExcel(_clientId: string, client: Client, services: Service[], language: 'en' | 'pt'): void {
-    const currencySymbol = language === 'pt' ? '€' : '$';
-    const rows = [
-        [language === 'pt' ? 'Relatório de Cliente' : 'Client Report'],
-        [`${language === 'pt' ? 'Cliente' : 'Client'}: ${client.name}`],
-        [''],
-        [language === 'pt' ? 'Data' : 'Date', language === 'pt' ? 'Horas' : 'Hours', language === 'pt' ? 'Taxa/Hora' : 'Rate/Hr', language === 'pt' ? 'Total' : 'Total']
-    ];
-
-    services.forEach(service => {
-        rows.push([
-            service.date,
-            service.time_worked.toString(),
-            service.hourly_rate.toString(),
-            `${currencySymbol}${service.total.toFixed(2)}`
-        ]);
-    });
-
-    const total = services.reduce((sum, s) => sum + s.total, 0);
-    const totalHours = services.reduce((sum, s) => sum + s.time_worked, 0);
-    
-    rows.push(['', language === 'pt' ? 'TOTAL' : 'TOTAL', '', `${currencySymbol}${total.toFixed(2)}`]);
-    rows.push([language === 'pt' ? 'Resumo:' : 'Summary:', '', '', '']);
-    rows.push([language === 'pt' ? 'Serviços' : 'Services', services.length.toString(), '', '']);
-    rows.push([language === 'pt' ? 'Horas Totais' : 'Total Hours', totalHours.toFixed(1) + 'h', '', '']);
-    rows.push([language === 'pt' ? 'Valor Total' : 'Total Value', '', '', `${currencySymbol}${total.toFixed(2)}`]);
-
-    const csvContent = toCsv(rows);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Domestik_${client.name.replace(/[^\w\s-]/g, '').replace(/\s+/g, '_')}_Report.csv`;
-    link.click();
-}
-
-export function exportClientReportToPDF(_clientId: string, client: Client, services: Service[], language: 'en' | 'pt'): void {
-    const currencySymbol = language === 'pt' ? '€' : '$';
-
-    const total = services.reduce((sum, s) => sum + s.total, 0);
-    const totalHours = services.reduce((sum, s) => sum + s.time_worked, 0);
-
-    let html = `
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <style>
-                body { font-family: Arial, sans-serif; padding: 40px; color: #333; }
-                h1 { color: #2F4F4F; border-bottom: 3px solid #2F4F4F; padding-bottom: 10px; }
-                .client-header { margin-top: 20px; padding: 15px; background: #F8F9FA; border-radius: 8px; border-left: 5px solid ${client.color}; }
-                table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-                th { background: ${client.color}; color: white; padding: 12px; text-align: left; }
-                td { padding: 10px; border-bottom: 1px solid #ddd; }
-                tr:nth-child(even) { background: #f9f9f9; }
-                .total-row { background: #E8F4F8 !important; font-weight: bold; }
-                .summary { margin-top: 30px; padding: 20px; background: #F8F9FA; border-radius: 8px; }
-                .summary-item { display: flex; justify-content: space-between; padding: 8px 0; }
-            </style>
-        </head>
-        <body>
-            <h1>${language === 'pt' ? 'Relatório de Cliente' : 'Client Report'}</h1>
-            
-            <div class="client-header">
-                <h2 style="margin: 0; color: ${client.color};">${escapeHtml(client.name)}</h2>
-            </div>
-
-            <div class="summary">
-                <div class="summary-item">
-                    <span>${language === 'pt' ? 'Total de Serviços' : 'Total Services'}:</span>
-                    <span>${services.length}</span>
-                </div>
-                <div class="summary-item">
-                    <span>${language === 'pt' ? 'Total de Horas' : 'Total Hours'}:</span>
-                    <span>${totalHours.toFixed(1)}h</span>
-                </div>
-                <div class="summary-item">
-                    <span>${language === 'pt' ? 'Valor Total' : 'Total Value'}:</span>
-                    <span><strong>${currencySymbol}${total.toFixed(2)}</strong></span>
-                </div>
-            </div>
-
-            <h2>${language === 'pt' ? 'Histórico de Serviços' : 'Service History'}</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>${language === 'pt' ? 'Data' : 'Date'}</th>
-                        <th>${language === 'pt' ? 'Horas' : 'Hours'}</th>
-                        <th>${language === 'pt' ? 'Taxa/Hora' : 'Rate/Hr'}</th>
-                        <th>${language === 'pt' ? 'Total' : 'Total'}</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-
-    services.forEach(service => {
-        html += `
-            <tr>
-                <td>${service.date}</td>
-                <td>${service.time_worked}</td>
-                <td>${currencySymbol}${service.hourly_rate.toFixed(2)}</td>
-                <td>${currencySymbol}${service.total.toFixed(2)}</td>
-            </tr>
-        `;
-    });
-
-    html += `
-                <tr class="total-row">
-                    <td colspan="3">${language === 'pt' ? 'TOTAL' : 'TOTAL'}</td>
-                    <td>${currencySymbol}${total.toFixed(2)}</td>
-                </tr>
-                </tbody>
-            </table>
-            
-            <p style="margin-top: 40px; color: #999; font-size: 12px; text-align: center;">
-                ${language === 'pt' ? 'Gerado por Domestik' : 'Generated by Domestik'} - ${format(new Date(), 'yyyy-MM-dd HH:mm')}
-            </p>
-        </body>
-        </html>
-    `;
-
+/**
+ * Abre a janela de impressão com o relatório - o utilizador escolhe
+ * "Guardar como PDF" (é assim que sai um PDF de verdade, sem dependências).
+ * Se o browser bloquear a janela, descarrega o HTML como alternativa.
+ */
+function printReport(html: string, fallbackFilename: string): void {
     const printWindow = window.open('', '_blank');
     if (printWindow) {
         printWindow.document.write(html);
         printWindow.document.close();
-        setTimeout(() => {
-            printWindow.print();
-        }, 250);
+        setTimeout(() => printWindow.print(), 250);
+        return;
     }
+    downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8;' }), fallbackFilename);
+}
+
+export function exportToPDF(services: Service[], clients: Client[], language: 'en' | 'pt', selectedDate: Date, filters?: ExportFilters): void {
+    const html = buildMonthlyReportHtml(services, clients, language, selectedDate, filters);
+    printReport(html, `${reportFileStem(selectedDate)}_Report.html`);
 }

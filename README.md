@@ -45,6 +45,7 @@ Built with modern web technologies and a focus on user experience, Domestik help
 - **Automatic Calculations**: Instant total calculation based on hours and rate
 - **Edit & Delete**: Modify or remove entries as needed
 - **Filter & Search**: Filter services by date range, client, or value
+- **Export Reports**: CSV for Excel/Sheets and print-ready PDF (A4), respecting the active filters
 
 ### 🎨 User Experience
 - **Multi-language Support**: Full support for English and Portuguese (PT/EN toggle)
@@ -179,7 +180,7 @@ We welcome contributions! Please feel free to submit a Pull Request.
 
 ## Roadmap
 
-- [ ] Export data to PDF/Excel
+- [x] Export data to PDF/Excel (CSV spreadsheet + print-to-PDF with A4 layout)
 - [ ] Recurring service scheduling
 - [ ] Invoice generation
 - [ ] Multi-currency support
