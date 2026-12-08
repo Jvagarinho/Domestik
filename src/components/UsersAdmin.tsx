@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, RefreshCw, Shield, ShieldCheck, UserCog } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../hooks/useAuth';
+import { useProfiles, type ProfileRow } from '../hooks/useProfiles';
 import { useI18n } from '../i18n';
 import { useToast } from '../hooks/useToast';
 import { useConfirmModal } from './ConfirmModal';
-
-interface ProfileRow {
-    id: string;
-    email: string | null;
-    is_admin: boolean;
-    created_at: string;
-}
 
 /**
  * Painel de gestão de contas (visível apenas a admins).
@@ -23,28 +17,13 @@ export function UsersAdmin() {
     const { t } = useI18n();
     const { success, error: showError } = useToast();
     const { confirm, ConfirmModal } = useConfirmModal();
-    const [profiles, setProfiles] = useState<ProfileRow[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { profiles, loading, error, reload, patch } = useProfiles();
     const [busyId, setBusyId] = useState<string | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        const { data, error } = await supabase
-            .from('domestik_profiles')
-            .select('id, email, is_admin, created_at')
-            .order('created_at', { ascending: true });
-
-        if (error) {
-            showError(t('users.loadError'));
-        } else {
-            setProfiles((data as ProfileRow[]) ?? []);
-        }
-        setLoading(false);
-    }, [t, showError]);
-
+    // Falha ao carregar as contas -> feedback (a lista fica como estava)
     useEffect(() => {
-        void load();
-    }, [load]);
+        if (error) showError(t('users.loadError'));
+    }, [error, showError, t]);
 
     const toggleAdmin = async (profile: ProfileRow) => {
         const next = !profile.is_admin;
@@ -74,9 +53,7 @@ export function UsersAdmin() {
                 return;
             }
 
-            setProfiles((prev) =>
-                prev.map((p) => (p.id === profile.id ? { ...p, is_admin: next } : p))
-            );
+            patch(profile.id, { is_admin: next });
             success(t('users.updated'));
         } finally {
             setBusyId(null);
@@ -94,7 +71,7 @@ export function UsersAdmin() {
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{t('users.subtitle')}</p>
                 </div>
                 <button
-                    onClick={() => void load()}
+                    onClick={() => void reload()}
                     disabled={loading}
                     style={{
                         padding: '8px 12px',

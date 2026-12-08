@@ -9,26 +9,29 @@
 
 ### 1. Row Level Security (RLS) - IMPLEMENTADO ✅
 
-Todas as tabelas têm RLS ativado e configurado corretamente. A leitura é sempre
-própria e a escrita exige o papel **admin** (ver `supabase_schema.sql`):
+Todas as tabelas têm RLS ativado e configurado corretamente. A leitura é
+limitada pelo papel: cada conta vê os próprios registos e o **admin da
+instância** (dono do negócio) vê todos; a escrita exige o papel admin
+(ver `supabase_schema.sql`):
 
 ```sql
--- Leitura: cada um vê apenas os próprios registos (admin ou viewer)
-CREATE POLICY "Users can view their own clients"
+-- Leitura: cada um vê os próprios registos; o admin vê todos
+CREATE POLICY "View own clients, all as admin"
 ON public.domestik_clients FOR SELECT
 TO authenticated
-USING (auth.uid() = user_id);
+USING (public.is_admin_user() OR auth.uid() = user_id);
 
--- Escrita: apenas admins, e apenas nos próprios registos
-CREATE POLICY "Admins can insert their own clients"
+-- Escrita: apenas admins, em qualquer registo da instância
+CREATE POLICY "Admins can insert any client"
 ON public.domestik_clients FOR INSERT
 TO authenticated
-WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+WITH CHECK (public.is_admin_user());
 -- (idem para UPDATE/DELETE e para a tabela domestik_services)
 ```
 
 **O que isto significa:**
-- Um utilizador NUNCA pode ver dados de outro utilizador
+- Uma conta normal NUNCA vê dados de outro utilizador - a policy decide, não o frontend
+- O admin vê e edita registos de toda a instância - é ele que gere o negócio
 - Contas em modo **viewer** (somente leitura) não conseguem escrever, mesmo
   manipulando o frontend - a base de dados rejeita a operação
 - O Supabase rejeita automaticamente queries que tentem aceder a dados de outros
@@ -51,29 +54,34 @@ if (!isOwner(id)) {
 }
 ```
 
-### 3. Queries com Filtros Explícitos ✅
+### 3. Isolamento Garantido no Banco (não no cliente) ✅
 
-Todas as queries à base de dados incluem filtro explícito por `user_id`:
+As queries deixaram de filtrar por `user_id`: quem decide o que cada conta vê
+é a policy RLS. É isto que permite ao admin ver os registos de toda a
+instância sem dar acesso a mais nada a ninguém:
 
 ```typescript
 const { data, error } = await supabase
     .from('domestik_clients')
     .select('*')
-    .eq('user_id', user.id)  // Filtro obrigatório
     .eq('archived', false)
     .order('name');
+// O Postgres aplica automaticamente as policies:
+//  - conta normal -> apenas as próprias linhas
+//  - admin        -> todas as linhas da instância
 ```
+
+O âmbito escolhido pelo admin no seletor ("Todos" ou um utilizador) é um
+filtro em memória (`src/lib/scope.ts`) - não altera o que a query devolve.
 
 ### 4. Centralização de Operações CRUD ✅
 
 Todas as operações na base de dados passam pelos hooks `useClients` e `useServices`:
 
-- ✅ `addClient` - Cria cliente com user_id automático
-- ✅ `updateClient` - Atualiza apenas se for o dono
-- ✅ `archiveClient` - Arquiva apenas se for o dono
-- ✅ `addService` - Cria serviço com user_id automático
-- ✅ `updateService` - Atualiza apenas se for o dono
-- ✅ `deleteService` - Elimina apenas se for o dono (implementado)
+- ✅ `addClient` - cria cliente com `user_id` automático (ou o do utilizador com o âmbito ativo, para admins)
+- ✅ `updateClient` / `archiveClient` - só sobre registos carregados, com a policy RLS como fronteira final
+- ✅ `addService` - cria serviço com `user_id` automático (ou o do âmbito ativo)
+- ✅ `updateService` / `deleteService` - só sobre registos carregados, com a policy RLS como fronteira final
 
 ### 5. Validação de Input com Zod ✅
 
@@ -106,11 +114,11 @@ if (!user) {
 ### Camada 2: Row Level Security (RLS)
 - Garantia a nível de base de dados
 - Impossível burlar via SQL injection
-- Proteção mesmo contra admins maliciosos
+- Proteção contra contas não autorizadas (o admin é privilegiado por desenho)
 
 ### Camada 3: Verificação Frontend
-- isOwner() verifica antes de operar
-- Filtros explícitos em todas as queries
+- isOwner() verifica antes de operar (só age sobre registos carregados)
+- O isolamento NÃO depende do frontend: as policies RLS decidem o que cada conta vê
 - Logging de tentativas de acesso não autorizado
 
 ### Camada 4: Validação de Dados
@@ -130,15 +138,16 @@ Para garantir que está tudo seguro, execute estes testes:
 3. Login na Conta A - Verificar que só vê "Cliente A"
 4. Login na Conta B - Verificar que só vê "Cliente B"
 5. Tentar editar ID no URL/localStorage - Verificar que não funciona
+6. Login na conta admin - Verificar que vê os clientes de A e B (por desenho)
 
 ### Teste 2: Tentativa de Acesso a Dados de Outros
-1. Login na Conta A
+1. Login numa conta normal (não admin)
 2. Abrir DevTools > Console
 3. Tentar:
 ```javascript
 supabase.from('domestik_clients').select('*')
 ```
-4. Verificar que só retorna dados do Conta A
+4. Verificar que só retorna dados dessa conta (a policy RLS filtra no banco)
 
 ### Teste 3: SQL Injection
 1. Criar cliente com nome: `'; DROP TABLE domestik_clients; --`

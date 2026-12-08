@@ -93,18 +93,17 @@ beforeEach(() => {
 });
 
 describe('useServices - isolamento de dados', () => {
-    it('filtra sempre por user_id e pelo período pedido', async () => {
+    it('carrega o período pedido sem filtrar por user_id (o isolamento é da RLS)', async () => {
         const { result } = renderHook(() => useServices(), { wrapper });
 
         await act(async () => {
             await result.current.fetchServices(undefined, '2026-12-01', '2026-12-31');
         });
 
-        expect(callsTo('eq')).toContainEqual({
-            table: 'domestik_services',
-            method: 'eq',
-            args: ['user_id', 'user-123'],
-        });
+        // O frontend já não restringe por user_id: quem decide o que se vê
+        // é a policy RLS no banco (o admin vê todos os serviços da instância,
+        // cada um vê os seus). Qualquer resto continua a ser filtrado aqui.
+        expect(callsTo('eq').some((call) => call.args[0] === 'user_id')).toBe(false);
         expect(callsTo('gte')).toContainEqual({
             table: 'domestik_services',
             method: 'gte',
@@ -181,6 +180,19 @@ describe('useServices - mutações', () => {
         ]);
     });
 
+    it('aceita um ownerId: o admin regista o serviço como sendo do utilizador com o âmbito ativo', async () => {
+        const { result } = renderHook(() => useServices(), { wrapper });
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.addService(validService, 'user-do-ambio');
+        });
+
+        expect(outcome?.success).toBe(true);
+        const payload = (callsTo('insert')[0].args[0] as Array<Record<string, unknown>>)[0];
+        expect(payload.user_id).toBe('user-do-ambio');
+    });
+
     it('recusa apagar um serviço que não pertence ao utilizador', async () => {
         const { result } = renderHook(() => useServices(), { wrapper });
 
@@ -193,7 +205,7 @@ describe('useServices - mutações', () => {
         expect(callsTo('delete')).toHaveLength(0);
     });
 
-    it('apaga serviços do próprio utilizador e refresca a lista', async () => {
+    it('apaga serviços carregados e refresca a lista (a RLS decide o alcance)', async () => {
         mockResults['domestik_services'] = { data: [service], error: null };
         const { result } = renderHook(() => useServices(), { wrapper });
 
@@ -208,18 +220,15 @@ describe('useServices - mutações', () => {
         });
 
         expect(outcome?.success).toBe(true);
-        // .delete() não leva argumentos - os filtros vêm nos .eq() seguintes
+        // .delete() não leva argumentos - o filtro é só pelo id (o dono é
+        // definido no banco pela policy, não por uma query do cliente)
         expect(callsTo('delete')).toHaveLength(1);
         expect(callsTo('eq')).toContainEqual({
             table: 'domestik_services',
             method: 'eq',
             args: ['id', service.id],
         });
-        expect(callsTo('eq')).toContainEqual({
-            table: 'domestik_services',
-            method: 'eq',
-            args: ['user_id', 'user-123'],
-        });
+        expect(callsTo('eq').some((call) => call.args[0] === 'user_id')).toBe(false);
         // Refresco após apagar
         expect(callsTo('select').length).toBeGreaterThanOrEqual(2);
     });

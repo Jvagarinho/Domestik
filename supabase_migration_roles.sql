@@ -75,38 +75,43 @@ TO authenticated
 USING (public.is_admin_user() AND auth.uid() <> id)
 WITH CHECK (public.is_admin_user() AND auth.uid() <> id);
 
--- CLIENTS: leitura própria para todos; escrita só para admins.
+-- CLIENTS: cada um lê os seus; o admin (dono da instância) lê e escreve em todos.
 DROP POLICY IF EXISTS "Allow all access" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Allow authenticated select on clients" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Allow admin all on clients" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Users can only access their own clients" ON public.domestik_clients;
+-- Policies anteriores (mantidos os drops para a migração ser idempotente)
 DROP POLICY IF EXISTS "Users can view their own clients" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Admins can insert their own clients" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Admins can update their own clients" ON public.domestik_clients;
 DROP POLICY IF EXISTS "Admins can delete their own clients" ON public.domestik_clients;
+DROP POLICY IF EXISTS "View own clients, all as admin" ON public.domestik_clients;
+DROP POLICY IF EXISTS "Admins can insert any client" ON public.domestik_clients;
+DROP POLICY IF EXISTS "Admins can update any client" ON public.domestik_clients;
+DROP POLICY IF EXISTS "Admins can delete any client" ON public.domestik_clients;
 
-CREATE POLICY "Users can view their own clients"
+CREATE POLICY "View own clients, all as admin"
 ON public.domestik_clients FOR SELECT
 TO authenticated
-USING (auth.uid() = user_id);
+USING (public.is_admin_user() OR auth.uid() = user_id);
 
-CREATE POLICY "Admins can insert their own clients"
+CREATE POLICY "Admins can insert any client"
 ON public.domestik_clients FOR INSERT
 TO authenticated
-WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+WITH CHECK (public.is_admin_user());
 
-CREATE POLICY "Admins can update their own clients"
+CREATE POLICY "Admins can update any client"
 ON public.domestik_clients FOR UPDATE
 TO authenticated
-USING (public.is_admin_user() AND auth.uid() = user_id)
-WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+USING (public.is_admin_user())
+WITH CHECK (public.is_admin_user());
 
-CREATE POLICY "Admins can delete their own clients"
+CREATE POLICY "Admins can delete any client"
 ON public.domestik_clients FOR DELETE
 TO authenticated
-USING (public.is_admin_user() AND auth.uid() = user_id);
+USING (public.is_admin_user());
 
--- SERVICES: leitura própria para todos; escrita só para admins.
+-- SERVICES: mesmo modelo dos clientes.
 DROP POLICY IF EXISTS "Allow all access" ON public.domestik_services;
 DROP POLICY IF EXISTS "Allow authenticated select on services" ON public.domestik_services;
 DROP POLICY IF EXISTS "Allow admin all on services" ON public.domestik_services;
@@ -115,24 +120,28 @@ DROP POLICY IF EXISTS "Users can view their own services" ON public.domestik_ser
 DROP POLICY IF EXISTS "Admins can insert their own services" ON public.domestik_services;
 DROP POLICY IF EXISTS "Admins can update their own services" ON public.domestik_services;
 DROP POLICY IF EXISTS "Admins can delete their own services" ON public.domestik_services;
+DROP POLICY IF EXISTS "View own services, all as admin" ON public.domestik_services;
+DROP POLICY IF EXISTS "Admins can insert any service" ON public.domestik_services;
+DROP POLICY IF EXISTS "Admins can update any service" ON public.domestik_services;
+DROP POLICY IF EXISTS "Admins can delete any service" ON public.domestik_services;
 
-CREATE POLICY "Users can view their own services"
+CREATE POLICY "View own services, all as admin"
 ON public.domestik_services FOR SELECT
 TO authenticated
-USING (auth.uid() = user_id);
+USING (public.is_admin_user() OR auth.uid() = user_id);
 
-CREATE POLICY "Admins can insert their own services"
+CREATE POLICY "Admins can insert any service"
 ON public.domestik_services FOR INSERT
 TO authenticated
-WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+WITH CHECK (public.is_admin_user());
 
-CREATE POLICY "Admins can update their own services"
+CREATE POLICY "Admins can update any service"
 ON public.domestik_services FOR UPDATE
 TO authenticated
-USING (public.is_admin_user() AND auth.uid() = user_id)
-WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+USING (public.is_admin_user())
+WITH CHECK (public.is_admin_user());
 
-CREATE POLICY "Admins can delete their own services"
+CREATE POLICY "Admins can delete any service"
 ON public.domestik_services FOR DELETE
 TO authenticated
-USING (public.is_admin_user() AND auth.uid() = user_id);
+USING (public.is_admin_user());

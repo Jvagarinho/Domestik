@@ -55,7 +55,7 @@ Built with modern web technologies and a focus on user experience, Domestik help
 
 ### 🔐 Security & Privacy
 - **Secure Authentication**: Powered by Supabase Auth
-- **Data Isolation**: Each user only sees their own data, enforced with Postgres Row Level Security
+- **Data Isolation**: Regular accounts only see their own data; the instance admin (the account that installed the app) sees everything - enforced with Postgres Row Level Security
 - **Role-based Access**: The first account becomes admin; new accounts start view-only until an admin promotes them from the **Users** page
 
 ## Demo
@@ -97,6 +97,9 @@ Open your Supabase project → **SQL Editor** and run:
 - `supabase_schema.sql` for a brand-new project
 - `supabase_migration_roles.sql` if the project already has data (adds the admin/viewer roles)
 
+Both scripts are idempotent - re-run them after updating the app to pick up
+the latest roles and RLS policies.
+
 5. **Run the development server**
 ```bash
 npm run dev
@@ -123,10 +126,14 @@ python3 scripts/check_sql.py  # valida a sintaxe dos .sql (requer: pip install p
 4. View your analytics in the Charts section
 
 ### Roles
-- **Admin** – full access: register services, manage clients and promote/demote accounts
-- **Viewer** – read-only: can browse their own data, but every write is rejected at the database level (RLS)
+This is a self-hosted, single-instance app: whoever installs it (the first account to sign up) is the **admin** who runs the business, and everyone else who registers is a regular account.
+
+- **Admin** – full access: sees and edits every client, service and account in the instance, registers data on behalf of any user and promotes/demotes accounts from the **Users** page
+- **Viewer / regular account** – read-only: can browse (and, once implemented, book) their own data, but every write is rejected at the database level (RLS)
 
 The first account created in a fresh database becomes admin automatically. Promote other accounts from the **Users** page (admin only).
+
+**Scope selector**: admins get a *User: All users / [account]* selector above the dashboard, clients and charts. It defaults to **All users** (the whole business) and can be narrowed to a single account; regular accounts never see it because their data is always only their own.
 
 ### Navigation
 - **Overview**: Dashboard with current month statistics and service history

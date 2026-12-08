@@ -4,6 +4,8 @@ export interface Client {
     color: string;
     created_at?: string;
     archived?: boolean;
+    /** Dono do registo (o admin pode ver/editar os de todos os utilizadores) */
+    user_id?: string;
 }
 
 export interface Service {
@@ -15,6 +17,8 @@ export interface Service {
     total: number;
     created_at?: string;
     client?: Client;
+    /** Dono do registo (o admin pode ver/editar os de todos os utilizadores) */
+    user_id?: string;
 }
 
 export interface DashboardStats {

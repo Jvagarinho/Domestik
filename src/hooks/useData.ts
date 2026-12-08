@@ -11,7 +11,7 @@ export interface UseClientsReturn {
     loading: boolean;
     error: string | null;
     fetchClients: () => Promise<void>;
-    addClient: (name: string, color: string) => Promise<{ success: boolean; error?: string }>;
+    addClient: (name: string, color: string, ownerId?: string) => Promise<{ success: boolean; error?: string }>;
     updateClient: (id: string, updates: Partial<Client>) => Promise<{ success: boolean; error?: string }>;
     archiveClient: (id: string) => Promise<{ success: boolean; error?: string }>;
     isOwner: (clientId: string) => boolean;
@@ -41,11 +41,11 @@ export function useClients(): UseClientsReturn {
         setLoading(true);
         setError(null);
         try {
-            // Filtro explícito por user_id para garantir isolamento
+            // Sem filtro por user_id: o isolamento é garantido pela RLS do
+            // banco (cada um vê os próprios registos; o admin vê todos).
             const { data, error: fetchError } = await supabase
                 .from('domestik_clients')
                 .select('*')
-                .eq('user_id', user.id)
                 .eq('archived', false)
                 .order('name');
 
@@ -64,7 +64,9 @@ export function useClients(): UseClientsReturn {
         }
     }, [user, showError]);
 
-    const addClient = useCallback(async (name: string, color: string): Promise<{ success: boolean; error?: string }> => {
+    // ownerId: quando o admin está com um utilizador selecionado no seletor
+    // de âmbito, o registo passa a ser desse utilizador (não dele).
+    const addClient = useCallback(async (name: string, color: string, ownerId?: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -81,7 +83,7 @@ export function useClients(): UseClientsReturn {
                 .insert([{
                     name: validation.data.name,
                     color: validation.data.color,
-                    user_id: user.id
+                    user_id: ownerId ?? user.id
                 }])
                 .select();
 
@@ -124,11 +126,13 @@ export function useClients(): UseClientsReturn {
         }
 
         try {
+            // Sem filtro por user_id: a RLS do banco decide quem pode escrever
+            // (só admins, em qualquer registo - o client-side isOwner já acima
+            // restringe aos registos carregados).
             const { data, error: updateError } = await supabase
                 .from('domestik_clients')
                 .update(updates)
                 .eq('id', id)
-                .eq('user_id', user.id) // Garantir que só atualiza se for o dono
                 .select('*');
 
             if (updateError) {
@@ -163,8 +167,7 @@ export function useClients(): UseClientsReturn {
             const { error: archiveError } = await supabase
                 .from('domestik_clients')
                 .update({ archived: true })
-                .eq('id', id)
-                .eq('user_id', user.id); // Garantir que só arquiva se for o dono
+                .eq('id', id); // Sem filtro por user_id: a RLS do banco decide
 
             if (archiveError) {
                 console.error('Error archiving client:', archiveError);
@@ -203,7 +206,7 @@ export interface UseServicesReturn {
     error: string | null;
     fetchServices: (clientId?: string, startDate?: string, endDate?: string) => Promise<void>;
     refreshServices: () => Promise<void>;
-    addService: (service: Omit<Service, 'id' | 'created_at'>) => Promise<{ success: boolean; error?: string }>;
+    addService: (service: Omit<Service, 'id' | 'created_at'>, ownerId?: string) => Promise<{ success: boolean; error?: string }>;
     updateService: (id: string, updates: Partial<Service>) => Promise<{ success: boolean; error?: string }>;
     deleteService: (id: string) => Promise<{ success: boolean; error?: string }>;
     isOwner: (serviceId: string) => boolean;
@@ -243,7 +246,8 @@ export function useServices(): UseServicesReturn {
             let q = supabase
                 .from('domestik_services')
                 .select('*, client:domestik_clients(*)')
-                .eq('user_id', user.id) // Filtro explícito por user_id
+                // Sem filtro por user_id: o isolamento é da RLS (o admin vê
+                // todos os serviços da instância, cada um vê os seus)
                 .order('date', { ascending: false });
 
             if (query.clientId) q = q.eq('client_id', query.clientId);
@@ -278,7 +282,10 @@ export function useServices(): UseServicesReturn {
         return lastQuery.current ? load(lastQuery.current, true) : Promise.resolve();
     }, [load]);
 
-    const addService = useCallback(async (service: Omit<Service, 'id' | 'created_at'>): Promise<{ success: boolean; error?: string }> => {
+    // ownerId: com um utilizador selecionado no seletor de âmbito, o admin
+    // regista o serviço como sendo desse utilizador (RLS permite: INSERT é
+    // admin-only sem restrição de dono).
+    const addService = useCallback(async (service: Omit<Service, 'id' | 'created_at'>, ownerId?: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -294,7 +301,7 @@ export function useServices(): UseServicesReturn {
                 .from('domestik_services')
                 .insert([{
                     ...validation.data,
-                    user_id: user.id
+                    user_id: ownerId ?? user.id
                 }]);
 
             if (insertError) {
@@ -341,8 +348,7 @@ export function useServices(): UseServicesReturn {
             const { error: updateError } = await supabase
                 .from('domestik_services')
                 .update(updates)
-                .eq('id', id)
-                .eq('user_id', user.id); // Garantir que só atualiza se for o dono
+                .eq('id', id); // Sem filtro por user_id: a RLS do banco decide
 
             if (updateError) {
                 console.error('Error updating service:', updateError);
@@ -372,8 +378,7 @@ export function useServices(): UseServicesReturn {
             const { error: deleteError } = await supabase
                 .from('domestik_services')
                 .delete()
-                .eq('id', id)
-                .eq('user_id', user.id); // Garantir que só elimina se for o dono
+                .eq('id', id); // Sem filtro por user_id: a RLS do banco decide
 
             if (deleteError) {
                 console.error('Error deleting service:', deleteError);

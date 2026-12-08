@@ -8,6 +8,9 @@ import { Modal } from './components/Modal';
 import { ServiceForm } from './components/ServiceForm';
 import { ClientForm } from './components/ClientForm';
 import { UsersAdmin } from './components/UsersAdmin';
+import { ScopeSelector } from './components/ScopeSelector';
+import { useProfiles } from './hooks/useProfiles';
+import { applyScope } from './lib/scope';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { Login } from './components/Login';
 import { MonthSelector } from './components/MonthSelector';
@@ -36,6 +39,10 @@ function AppContent() {
   const [editingService, setEditingService] = useState<Service | undefined>(undefined);
   const [demoMode, setDemoMode] = useState(false);
   const [demoServices, setDemoServices] = useState<Service[]>([]);
+  // Âmbito de visualização do admin: null = toda a instância (os clientes
+  // nunca têm âmbito - os dados deles são sempre só os seus, via RLS)
+  const [scopeUserId, setScopeUserId] = useState<string | null>(null);
+  const { profiles } = useProfiles({ enabled: isAdmin && !demoMode });
   const currencySymbol = language === 'pt' ? '€' : '$';
 
   // Initialize demo services
@@ -43,10 +50,20 @@ function AppContent() {
     setDemoServices(generateDemoServices());
   }, []);
 
-  // Use demo data when in demo mode
-  const displayClients = demoMode ? demoClients : clients;
-  const displayServices = demoMode ? demoServices : services;
+  // Use demo data when in demo mode (o âmbito é reposto ao ativar o demo)
+  const displayClients = applyScope(demoMode ? demoClients : clients, scopeUserId);
+  const displayServices = applyScope(demoMode ? demoServices : services, scopeUserId);
   const displayLoading = demoMode ? false : (servicesLoading || clientsLoading);
+
+  // O seletor de âmbito só faz sentido para admins com mais do que uma conta
+  const showScope = isAdmin && !demoMode && activePage !== 'users' && profiles.length > 1;
+
+  // Se a conta com o âmbito escolhido desaparecer, voltar a "todos"
+  useEffect(() => {
+    if (scopeUserId && !profiles.some((profile) => profile.id === scopeUserId)) {
+      setScopeUserId(null);
+    }
+  }, [profiles, scopeUserId]);
 
   // Um único efeito controla o carregamento: o período depende da página
   // ativa (mês na visão geral, ano nos gráficos) e da data selecionada.
@@ -151,8 +168,11 @@ function AppContent() {
             onClick={() => {
               const next = !demoMode;
               setDemoMode(next);
-              // O painel de utilizadores não existe em modo demo - voltar à visão geral
-              if (next) setActivePage('dashboard');
+              // Em modo demo não existe Users nem âmbito - repor o estado
+              if (next) {
+                setActivePage('dashboard');
+                setScopeUserId(null);
+              }
             }}
             style={{
               background: demoMode ? '#F59E0B' : 'var(--white)',
@@ -298,6 +318,16 @@ function AppContent() {
 
       <MonthSelector selectedDate={selectedDate} onChange={setSelectedDate} />
 
+      {showScope && (
+        <div style={{ marginBottom: '16px' }}>
+          <ScopeSelector
+            profiles={profiles}
+            value={scopeUserId}
+            onChange={setScopeUserId}
+          />
+        </div>
+      )}
+
       {activePage === 'dashboard' && (
         <>
           {displayLoading ? <DashboardSkeleton /> : <Dashboard services={displayServices} />}
@@ -357,7 +387,7 @@ function AppContent() {
               <h2 style={{ fontSize: '1.1rem' }}>{t('clients.title')}</h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{t('clients.subtitle')}</p>
             </div>
-            {!demoMode && (
+            {!demoMode && isAdmin && (
             <button
               onClick={handleOpenNewClient}
               style={{
@@ -457,13 +487,13 @@ function AppContent() {
         title={editingService ? t('modal.service.editTitle') : t('modal.service.newTitle')}
       >
         <ServiceForm
-          clients={clients}
+          clients={displayClients}
           initialData={editingService}
           onSave={async (s) => {
-            // O hook refresca a lista com os filtros ativos após gravar
+            // Com um utilizador no âmbito, o serviço é registado como dele
             const result = editingService
               ? await updateService(editingService.id, s)
-              : await addService(s);
+              : await addService(s, scopeUserId ?? undefined);
 
             if (!result.success) {
               throw new Error(result.error);
@@ -487,7 +517,8 @@ function AppContent() {
                 throw new Error(result.error);
               }
             } else {
-              const result = await addClient(n, c);
+              // Com um utilizador no âmbito, o cliente fica dessa conta
+              const result = await addClient(n, c, scopeUserId ?? undefined);
               if (!result.success) {
                 throw new Error(result.error);
               }
