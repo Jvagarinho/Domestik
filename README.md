@@ -54,8 +54,8 @@ Built with modern web technologies and a focus on user experience, Domestik help
 
 ### 🔐 Security & Privacy
 - **Secure Authentication**: Powered by Supabase Auth
-- **Data Isolation**: Each user only sees their own data
-- **Role-based Access**: Admin and viewer permissions
+- **Data Isolation**: Each user only sees their own data, enforced with Postgres Row Level Security
+- **Role-based Access**: The first account becomes admin; new accounts start view-only until an admin promotes them from the **Users** page
 
 ## Demo
 
@@ -91,20 +91,26 @@ VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
-4. **Run the development server**
+4. **Create the database schema**
+Open your Supabase project → **SQL Editor** and run:
+- `supabase_schema.sql` for a brand-new project
+- `supabase_migration_roles.sql` if the project already has data (adds the admin/viewer roles)
+
+5. **Run the development server**
 ```bash
 npm run dev
 ```
 
-5. **Build for production**
+6. **Build for production**
 ```bash
 npm run build
 ```
 
-6. **Run the tests**
+7. **Run the tests**
 ```bash
 npm test          # single run
 npm run test:watch # watch mode
+python3 scripts/check_sql.py  # valida a sintaxe dos .sql (requer: pip install pglast)
 ```
 
 ## Usage
@@ -115,10 +121,17 @@ npm run test:watch # watch mode
 3. Start logging services in the Overview page
 4. View your analytics in the Charts section
 
+### Roles
+- **Admin** – full access: register services, manage clients and promote/demote accounts
+- **Viewer** – read-only: can browse their own data, but every write is rejected at the database level (RLS)
+
+The first account created in a fresh database becomes admin automatically. Promote other accounts from the **Users** page (admin only).
+
 ### Navigation
 - **Overview**: Dashboard with current month statistics and service history
 - **Clients**: Manage your client list and view individual client performance
 - **Charts**: Visual analytics showing earnings trends and comparisons
+- **Users**: Admin-only page to approve or revoke admin access (admins only)
 
 ### Demo Mode
 Perfect for exploring the app before committing:

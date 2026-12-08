@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, LogOut, LayoutDashboard, BarChart3, Play, Square } from 'lucide-react';
+import { Users, LogOut, LayoutDashboard, BarChart3, Play, Square, UserCog } from 'lucide-react';
 import { useClients, useServices } from './hooks/useData';
 import { Dashboard } from './components/Dashboard';
 import { DashboardAdvanced } from './components/DashboardAdvanced';
@@ -7,6 +7,7 @@ import { ServiceHistory } from './components/ServiceHistory';
 import { Modal } from './components/Modal';
 import { ServiceForm } from './components/ServiceForm';
 import { ClientForm } from './components/ClientForm';
+import { UsersAdmin } from './components/UsersAdmin';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { Login } from './components/Login';
 import { MonthSelector } from './components/MonthSelector';
@@ -31,7 +32,7 @@ function AppContent() {
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | undefined>(undefined);
-  const [activePage, setActivePage] = useState<'dashboard' | 'clients' | 'charts'>('dashboard');
+  const [activePage, setActivePage] = useState<'dashboard' | 'clients' | 'charts' | 'users'>('dashboard');
   const [editingService, setEditingService] = useState<Service | undefined>(undefined);
   const [demoMode, setDemoMode] = useState(false);
   const [demoServices, setDemoServices] = useState<Service[]>([]);
@@ -147,7 +148,12 @@ function AppContent() {
             {language === 'pt' ? 'EN' : 'PT'}
           </button>
           <button
-            onClick={() => setDemoMode(!demoMode)}
+            onClick={() => {
+              const next = !demoMode;
+              setDemoMode(next);
+              // O painel de utilizadores não existe em modo demo - voltar à visão geral
+              if (next) setActivePage('dashboard');
+            }}
             style={{
               background: demoMode ? '#F59E0B' : 'var(--white)',
               border: '1px solid #E5E7EB',
@@ -190,8 +196,7 @@ function AppContent() {
         </div>
       </header>
 
-      {isAdmin && (
-        <>
+      <>
           <div className="desktop-tabs">
             <button
               onClick={() => setActivePage('dashboard')}
@@ -238,6 +243,23 @@ function AppContent() {
             >
               {t('nav.charts')}
             </button>
+            {isAdmin && !demoMode && (
+            <button
+              onClick={() => setActivePage('users')}
+              style={{
+                flex: 1,
+                padding: '10px 0',
+                borderRadius: '999px',
+                border: '1px solid #E5E7EB',
+                background: activePage === 'users' ? 'var(--text-main)' : 'var(--white)',
+                color: activePage === 'users' ? 'white' : 'var(--text-main)',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              {t('nav.users')}
+            </button>
+            )}
           </div>
 
           <div className="bottom-nav">
@@ -262,9 +284,17 @@ function AppContent() {
               <BarChart3 size={24} />
               <span>{t('nav.charts')}</span>
             </button>
+            {isAdmin && !demoMode && (
+            <button
+              className={`bottom-nav-item ${activePage === 'users' ? 'active' : ''}`}
+              onClick={() => setActivePage('users')}
+            >
+              <UserCog size={24} />
+              <span>{t('nav.users')}</span>
+            </button>
+            )}
           </div>
-        </>
-      )}
+      </>
 
       <MonthSelector selectedDate={selectedDate} onChange={setSelectedDate} />
 
@@ -284,7 +314,7 @@ function AppContent() {
         </div>
           )}
 
-          {isAdmin && (
+          {isAdmin && !demoMode && (
         <div style={{ marginBottom: '24px', display: 'flex', gap: '12px' }}>
           <button
             onClick={handleOpenNewClient}
@@ -312,15 +342,15 @@ function AppContent() {
           <ServiceHistory
             services={displayServices}
             clients={displayClients}
-            onDelete={demoMode ? undefined : deleteService}
-            onEdit={demoMode ? undefined : handleEditService}
+            onDelete={isAdmin && !demoMode ? deleteService : undefined}
+            onEdit={isAdmin && !demoMode ? handleEditService : undefined}
             onAdd={isAdmin && !demoMode ? () => setIsServiceModalOpen(true) : undefined}
             selectedDate={selectedDate}
           />
         </>
       )}
 
-      {activePage === 'clients' && isAdmin && (
+      {activePage === 'clients' && (
         <div className="card" style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <div>
@@ -381,7 +411,7 @@ function AppContent() {
                       </span>
                     </div>
                   </div>
-                  {!demoMode && (
+                  {!demoMode && isAdmin && (
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button
                         onClick={() => handleEditClient(client)}
@@ -414,6 +444,10 @@ function AppContent() {
         <div style={{ marginBottom: '24px' }}>
           {displayLoading ? <DashboardSkeleton /> : <DashboardAdvanced services={displayServices} year={selectedDate.getFullYear()} />}
         </div>
+      )}
+
+      {activePage === 'users' && isAdmin && !demoMode && (
+        <UsersAdmin />
       )}
 
       {/* Modals */}

@@ -35,5 +35,11 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: SQL syntax check
+        run: |
+          python3 -m venv .venv-sql
+          .venv-sql/bin/pip install -q pglast
+          .venv-sql/bin/python scripts/check_sql.py
+
       - name: Build
         run: npm run build

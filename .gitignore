@@ -33,3 +33,6 @@ dist-ssr
 # Build
 dist
 build
+
+# Ambientes virtuais locais (scripts/check_sql.py)
+.venv-sql

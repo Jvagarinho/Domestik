@@ -9,26 +9,28 @@
 
 ### 1. Row Level Security (RLS) - IMPLEMENTADO ✅
 
-Todas as tabelas têm RLS ativado e configurado corretamente:
+Todas as tabelas têm RLS ativado e configurado corretamente. A leitura é sempre
+própria e a escrita exige o papel **admin** (ver `supabase_schema.sql`):
 
 ```sql
--- Tabela de clientes
-ALTER TABLE domestik_clients ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Users can only access their own clients" 
-ON public.domestik_clients FOR ALL 
-TO authenticated 
+-- Leitura: cada um vê apenas os próprios registos (admin ou viewer)
+CREATE POLICY "Users can view their own clients"
+ON public.domestik_clients FOR SELECT
+TO authenticated
 USING (auth.uid() = user_id);
 
--- Tabela de serviços
-ALTER TABLE domestik_services ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Users can only access their own services" 
-ON public.domestik_services FOR ALL 
-TO authenticated 
-USING (auth.uid() = user_id);
+-- Escrita: apenas admins, e apenas nos próprios registos
+CREATE POLICY "Admins can insert their own clients"
+ON public.domestik_clients FOR INSERT
+TO authenticated
+WITH CHECK (public.is_admin_user() AND auth.uid() = user_id);
+-- (idem para UPDATE/DELETE e para a tabela domestik_services)
 ```
 
 **O que isto significa:**
 - Um utilizador NUNCA pode ver dados de outro utilizador
+- Contas em modo **viewer** (somente leitura) não conseguem escrever, mesmo
+  manipulando o frontend - a base de dados rejeita a operação
 - O Supabase rejeita automaticamente queries que tentem aceder a dados de outros
 - Funciona mesmo que alguém tente manipular o frontend
 
