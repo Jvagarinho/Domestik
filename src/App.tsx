@@ -496,12 +496,12 @@ function AppContent() {
               );
 
               return (
-                <div key={client.id} className="card" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '999px', background: client.color }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                      <span style={{ fontWeight: 600 }}>{client.name}</span>
-                      <span style={{ fontWeight: 700 }}>
+                <div key={client.id} className="card" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '999px', background: client.color, flexShrink: 0 }} />
+                  <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', gap: '8px' }}>
+                      <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{client.name}</span>
+                      <span style={{ fontWeight: 700, flexShrink: 0 }}>
                         {currencySymbol}
                         {stats.total.toFixed(2)}
                       </span>
@@ -517,7 +517,7 @@ function AppContent() {
                     </div>
                   </div>
                   {!demoMode && isAdmin && (
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                       <button
                         onClick={() => setLinkingClient(client)}
                         title={t('link.title')}
