@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useI18n } from '../i18n';
 import type { Service } from '../types';
@@ -11,7 +11,8 @@ interface DashboardAdvancedProps {
 function aggregateByMonth(services: Service[], year: number): number[] {
   const totals = new Array<number>(12).fill(0);
   services.forEach((s) => {
-    const d = new Date(s.date);
+    // parseISO evita o deslocamento de fuso horário que new Date('yyyy-MM-dd') provoca
+    const d = parseISO(s.date);
     if (d.getFullYear() === year) {
       totals[d.getMonth()] += s.total;
     }

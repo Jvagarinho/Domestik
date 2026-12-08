@@ -10,6 +10,25 @@ interface ExportFilters {
     getClientName?: (id: string) => string;
 }
 
+// Escapa um campo CSV conforme RFC 4180: envolve em aspas e duplica as aspas internas.
+// Sem isto, nomes como "Silva, Maria" ou "O'Brien" estragam a linha do relatório.
+const escapeCsvField = (value: string): string =>
+    /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+
+// BOM garante que o Excel interpreta corretamente os caracteres € e acentos (UTF-8)
+const toCsv = (rows: string[][]): string =>
+    '\uFEFF' + rows.map(row => row.map(escapeCsvField).join(',')).join('\r\n');
+
+// Escapa texto injetado no HTML dos relatórios (nomes de clientes, filtros)
+const escapeHtml = (value: string): string =>
+    value.replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[char] as string);
+
 export function exportToExcel(services: Service[], clients: Client[], language: 'en' | 'pt', selectedDate: Date): void {
     const currencySymbol = language === 'pt' ? '€' : '$';
     const monthName = format(selectedDate, language === 'pt' ? 'MMMM yyyy' : 'MMMM yyyy');
@@ -33,7 +52,7 @@ export function exportToExcel(services: Service[], clients: Client[], language: 
     const total = services.reduce((sum, s) => sum + s.total, 0);
     rows.push(['', '', '', language === 'pt' ? 'TOTAL' : 'TOTAL', `${currencySymbol}${total.toFixed(2)}`]);
 
-    const csvContent = rows.map(row => row.join(',')).join('\n');
+    const csvContent = toCsv(rows);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -47,7 +66,7 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
 
     const filterInfo = [];
     if (filters?.filterClient && filters.getClientName) {
-        filterInfo.push(`${language === 'pt' ? 'Cliente' : 'Client'}: ${filters.getClientName(filters.filterClient)}`);
+        filterInfo.push(`${language === 'pt' ? 'Cliente' : 'Client'}: ${escapeHtml(filters.getClientName(filters.filterClient))}`);
     }
     if (filters?.startDate) {
         filterInfo.push(`${language === 'pt' ? 'De' : 'From'}: ${filters.startDate}`);
@@ -130,7 +149,7 @@ export function exportToPDF(services: Service[], clients: Client[], language: 'e
         html += `
             <tr>
                 <td>${service.date}</td>
-                <td>${client?.name ?? (language === 'pt' ? 'Desconhecido' : 'Unknown')}</td>
+                <td>${escapeHtml(client?.name ?? (language === 'pt' ? 'Desconhecido' : 'Unknown'))}</td>
                 <td>${service.time_worked}</td>
                 <td>${currencySymbol}${service.hourly_rate.toFixed(2)}</td>
                 <td>${currencySymbol}${service.total.toFixed(2)}</td>
@@ -193,11 +212,11 @@ export function exportClientReportToExcel(_clientId: string, client: Client, ser
     rows.push([language === 'pt' ? 'Horas Totais' : 'Total Hours', totalHours.toFixed(1) + 'h', '', '']);
     rows.push([language === 'pt' ? 'Valor Total' : 'Total Value', '', '', `${currencySymbol}${total.toFixed(2)}`]);
 
-    const csvContent = rows.map(row => row.join(',')).join('\n');
+    const csvContent = toCsv(rows);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `Domestik_${client.name.replace(/\s+/g, '_')}_Report.csv`;
+    link.download = `Domestik_${client.name.replace(/[^\w\s-]/g, '').replace(/\s+/g, '_')}_Report.csv`;
     link.click();
 }
 
@@ -228,7 +247,7 @@ export function exportClientReportToPDF(_clientId: string, client: Client, servi
             <h1>${language === 'pt' ? 'Relatório de Cliente' : 'Client Report'}</h1>
             
             <div class="client-header">
-                <h2 style="margin: 0; color: ${client.color};">${client.name}</h2>
+                <h2 style="margin: 0; color: ${client.color};">${escapeHtml(client.name)}</h2>
             </div>
 
             <div class="summary">
