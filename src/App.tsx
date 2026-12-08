@@ -176,7 +176,7 @@ function AppContent() {
 
   return (
     <div className="container animate-fade-in">
-      <header style={{ padding: '24px 0', marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <header className="page-header" style={{ padding: '24px 0', marginBottom: '12px' }}>
         <div>
           <h1 style={{ fontSize: '1.85rem', color: '#2F4F4F', letterSpacing: '-0.02em' }}>Domestik</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
@@ -196,7 +196,7 @@ function AppContent() {
             )}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div className="page-header-actions">
           <button
             onClick={() => setLanguage(language === 'pt' ? 'en' : 'pt')}
             style={{
@@ -457,7 +457,7 @@ function AppContent() {
 
       {activePage === 'clients' && (
         <div className="card" style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div className="page-header" style={{ marginBottom: '16px' }}>
             <div>
               <h2 style={{ fontSize: '1.1rem' }}>{t('clients.title')}</h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{t('clients.subtitle')}</p>

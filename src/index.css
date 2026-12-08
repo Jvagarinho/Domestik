@@ -119,7 +119,12 @@ input:focus, select:focus {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
+  /* `backwards` em vez de `forwards`: o estado final da animação tem
+     transform, e um transform persistente faz o contentor virar a
+     referência do position:fixed dos filhos - a barra de navegação e os
+     modais passavam a ser posicionados em relação ao conteúdo da página
+     e não ao ecrã (ficavam fora de vista em páginas compridas). */
+  animation: fadeIn 0.4s ease-out backwards;
 }
 
 .animate-spin {
@@ -129,6 +134,17 @@ input:focus, select:focus {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* Entrance of the modal cards (ConfirmModal / ExportModal) */
+@keyframes modal-slide-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Dashboard Grid */
@@ -144,6 +160,24 @@ input:focus, select:focus {
   display: flex;
   gap: 8px;
   margin-bottom: 20px;
+  flex-wrap: wrap; /* 5 tabs must not overflow on narrow/desktop windows */
+}
+
+/* Page headers: title on the left, action buttons on the right.
+   They wrap instead of colliding on narrow screens. */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .bottom-nav {
@@ -172,6 +206,18 @@ input:focus, select:focus {
   border: none;
   cursor: pointer;
   flex: 1; /* Distribute space evenly */
+  min-width: 0; /* Allows the label to shrink instead of overlapping neighbours */
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* Long labels ("Appointments", "Utilizadores") truncate with an ellipsis
+   instead of spilling over the neighbouring tab on small screens */
+.bottom-nav-item > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bottom-nav-item.active {
@@ -224,9 +270,10 @@ input:focus, select:focus {
     border-radius: 12px;
   }
   
-  /* Adjust dashboard grid for mobile */
+  /* Adjust dashboard grid for mobile: 3 columns squeeze the values
+     ("€1234.56" at 1.5rem) on 320-360px screens, so let it reflow */
   .dashboard-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 12px;
   }
   
@@ -238,6 +285,32 @@ input:focus, select:focus {
   /* Adjust header spacing */
   header {
     padding: 16px 0 !important;
+  }
+
+  /* Header action buttons take the full width and flow naturally,
+     wrapping onto a second row instead of squeezing their labels */
+  .page-header {
+    gap: 10px;
+  }
+
+  .page-header-actions {
+    width: 100%;
+  }
+
+  /* Bottom nav now has up to 5 items - keep the labels compact */
+  .bottom-nav {
+    padding: 10px 8px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav-item {
+    font-size: 0.7rem;
+    gap: 3px;
+  }
+
+  .bottom-nav-item svg {
+    width: 22px;
+    height: 22px;
   }
   
   /* Make modals full-width on mobile */
@@ -279,6 +352,10 @@ input:focus, select:focus {
   h1 { font-size: 1.25rem !important; }
   h2 { font-size: 1.1rem !important; }
   h3 { font-size: 1rem !important; }
+
+  .bottom-nav-item {
+    font-size: 0.65rem;
+  }
 }
 
 /* Tablet adjustments */

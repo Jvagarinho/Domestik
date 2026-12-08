@@ -62,7 +62,7 @@ export function UsersAdmin() {
 
     return (
         <div className="card" style={{ marginBottom: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div className="page-header" style={{ marginBottom: '16px' }}>
                 <div>
                     <h2 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <UserCog size={20} color="var(--primary-indigo)" />

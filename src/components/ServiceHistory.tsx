@@ -122,9 +122,9 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
 
     return (
         <div className="animate-fade-in">
-<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+<div className="page-header" style={{ marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '1.1rem' }}>{t('history.title')}</h3>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="page-header-actions">
                     {onAdd && (
                         <button
                             onClick={onAdd}
@@ -357,16 +357,16 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                         </h4>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {monthServices.map(s => (
-                                <div key={s.id} className="card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px', position: 'relative' }}>
+                                <div key={s.id} className="card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px', position: 'relative', flexWrap: 'wrap' }}>
                                     <div style={{
                                         width: '4px',
                                         height: '40px',
                                         backgroundColor: s.client?.color || 'var(--secondary-sky)',
                                         borderRadius: '2px'
                                     }} />
-                                    <div style={{ flex: 1 }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-                                            <span style={{ fontWeight: 600 }}>{s.client?.name || t('history.unknownClient')}</span>
+                                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px', gap: '8px' }}>
+                                            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{s.client?.name || t('history.unknownClient')}</span>
                                             <span style={{ fontWeight: 700, color: '#2F4F4F' }}>
                                                 {currencySymbol}
                                                 {s.total.toFixed(2)}
@@ -387,7 +387,7 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                                         </div>
                                     </div>
                                     {(onEdit || onDelete) && (
-                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                    <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
                                         {onEdit && (
                                         <button
                                             onClick={() => onEdit(s)}

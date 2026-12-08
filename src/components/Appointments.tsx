@@ -86,7 +86,7 @@ export function Appointments({ appointments, clients, onAdd, onEdit, onDelete, o
 
     return (
         <div className="animate-fade-in">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="page-header" style={{ marginBottom: '4px' }}>
                 <div>
                     <h3 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <CalendarClock size={20} color="var(--primary-emerald)" />
@@ -95,25 +95,27 @@ export function Appointments({ appointments, clients, onAdd, onEdit, onDelete, o
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{t('appointments.subtitle')}</p>
                 </div>
                 {onAdd && (
-                    <button
-                        onClick={onAdd}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            background: '#10B981',
-                            color: 'white',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                            cursor: 'pointer'
-                        }}
-                    >
-                        <Plus size={18} />
-                        {t('appointments.add')}
-                    </button>
+                    <div className="page-header-actions">
+                        <button
+                            onClick={onAdd}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#10B981',
+                                color: 'white',
+                                fontSize: '0.85rem',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <Plus size={18} />
+                            {t('appointments.add')}
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -157,14 +159,14 @@ export function Appointments({ appointments, clients, onAdd, onEdit, onDelete, o
                         </h4>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {group.items.map(a => (
-                                <div key={a.id} className="card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                                <div key={a.id} className="card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                                     <div style={{
                                         width: '4px',
                                         height: '40px',
                                         backgroundColor: a.client?.color || 'var(--secondary-sky)',
                                         borderRadius: '2px'
                                     }} />
-                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '2px', alignItems: 'center' }}>
                                             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                 {a.title}
@@ -181,7 +183,9 @@ export function Appointments({ appointments, clients, onAdd, onEdit, onDelete, o
                                             </span>
                                         </div>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--text-muted)', gap: '8px' }}>
-                                            <span>{a.client?.name || t('history.unknownClient')}</span>
+                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                                                {a.client?.name || t('history.unknownClient')}
+                                            </span>
                                             <span style={{ flexShrink: 0 }}>
                                                 {a.time || t('appointments.allDay')}
                                             </span>
@@ -192,7 +196,7 @@ export function Appointments({ appointments, clients, onAdd, onEdit, onDelete, o
                                             </p>
                                         )}
                                     </div>
-                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginLeft: 'auto' }}>
                                         {onStatusChange && (
                                             <select
                                                 value={a.status}

@@ -26,11 +26,13 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = '500px' }: 
 
     return (
         <div style={{
-            position: 'absolute',
+            position: 'fixed',
             top: 0,
             left: 0,
             right: 0,
-            minHeight: '100vh',
+            bottom: 0,
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
             backgroundColor: 'rgba(0,0,0,0.5)',
             display: 'flex',
             alignItems: 'flex-start',
