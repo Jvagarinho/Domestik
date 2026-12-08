@@ -39,6 +39,7 @@ Built with modern web technologies and a focus on user experience, Domestik help
 - **Service History**: Complete record of all services provided to each client
 - **Performance Metrics**: View total earnings, hours worked, and service count per client
 - **Archive Functionality**: Keep your client list organized by archiving inactive clients
+- **Account Association**: Link a manually created client to an account that registered in the app, so they see their own data (one account ↔ one client, admin-only, atomic in the database)
 
 ### 📝 Service Tracking
 - **Quick Entry**: Easily log new services with date, client, hours worked, and hourly rate
@@ -134,6 +135,23 @@ This is a self-hosted, single-instance app: whoever installs it (the first accou
 The first account created in a fresh database becomes admin automatically. Promote other accounts from the **Users** page (admin only).
 
 **Scope selector**: admins get a *User: All users / [account]* selector above the dashboard, clients and charts. It defaults to **All users** (the whole business) and can be narrowed to a single account; regular accounts never see it because their data is always only their own.
+
+### Associating a client with a registered account
+
+Not every client will register in the app (age, preference, ...). A manually
+created client can be linked to an account later, from the **Clients** page:
+
+1. As admin, find the client and click **Associate**
+2. Pick the account from the dropdown (only accounts that are not linked to
+   another client yet are listed; your own account is never listed)
+3. Confirm - the client **and all services already recorded for them** become
+   visible to that account, and future services for that client automatically
+   belong to it
+
+To undo, open **Associate** again and click **Disassociate** - ownership
+returns to your account. The operation runs as a single atomic database
+function (`link_client_account`), so a client is never left half-linked, and
+one account can only ever be linked to one client.
 
 ### Navigation
 - **Overview**: Dashboard with current month statistics and service history

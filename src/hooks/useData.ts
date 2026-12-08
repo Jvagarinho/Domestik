@@ -14,6 +14,7 @@ export interface UseClientsReturn {
     addClient: (name: string, color: string, ownerId?: string) => Promise<{ success: boolean; error?: string }>;
     updateClient: (id: string, updates: Partial<Client>) => Promise<{ success: boolean; error?: string }>;
     archiveClient: (id: string) => Promise<{ success: boolean; error?: string }>;
+    linkClientAccount: (clientId: string, accountId: string | null) => Promise<{ success: boolean; error?: string }>;
     isOwner: (clientId: string) => boolean;
 }
 
@@ -182,6 +183,45 @@ export function useClients(): UseClientsReturn {
         }
     }, [user, isOwner]);
 
+    // Associa o cliente a uma conta registada (ou desassocia com null).
+    // A função link_client_account() do banco faz a transferência do cliente
+    // e dos serviços de forma atómica; aqui só devolve o resultado e
+    // sincroniza a lista em memória.
+    const linkClientAccount = useCallback(async (clientId: string, accountId: string | null): Promise<{ success: boolean; error?: string }> => {
+        if (!user) {
+            return { success: false, error: 'User not authenticated' };
+        }
+
+        try {
+            const { error: rpcError } = await supabase.rpc('link_client_account', {
+                p_client_id: clientId,
+                p_account_id: accountId,
+            });
+
+            if (rpcError) {
+                const message = rpcError.message ?? '';
+                if (message.includes('already associated')) {
+                    return { success: false, error: t('link.errorTaken') };
+                }
+                console.error('Error linking account:', rpcError);
+                return { success: false, error: t('link.errorGeneric') };
+            }
+
+            // A propriedade passa à conta escolhida (ou de volta a esta
+            // conta, no caso de desassociar)
+            const newOwner = accountId ?? user.id;
+            setClients((prev) =>
+                prev.map((client) =>
+                    client.id === clientId ? { ...client, user_id: newOwner } : client,
+                ),
+            );
+            return { success: true };
+        } catch (err) {
+            console.error('Error linking account:', err);
+            return { success: false, error: t('link.errorGeneric') };
+        }
+    }, [user, t]);
+
     useEffect(() => {
         if (user) {
             fetchClients();
@@ -191,7 +231,7 @@ export function useClients(): UseClientsReturn {
         }
     }, [user, fetchClients]);
 
-    return { clients, loading, error, fetchClients, addClient, updateClient, archiveClient, isOwner };
+    return { clients, loading, error, fetchClients, addClient, updateClient, archiveClient, linkClientAccount, isOwner };
 }
 
 export interface ServiceQuery {

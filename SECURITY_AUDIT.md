@@ -37,6 +37,12 @@ WITH CHECK (public.is_admin_user());
 - O Supabase rejeita automaticamente queries que tentem aceder a dados de outros
 - Funciona mesmo que alguém tente manipular o frontend
 
+**Função `link_client_account()` (SECURITY DEFINER):** associa um cliente
+criado manualmente a uma conta registada, transferindo a propriedade do
+cliente e dos serviços numa só operação atómica. Como faz UPDATEs diretos, a
+verificação de admin está **dentro** da função, o `EXECUTE` está revogado de
+`PUBLIC`/`anon` e uma conta só pode estar associada a **um** cliente.
+
 ### 2. Verificação de Ownership no Frontend ✅
 
 Implementamos validações adicionais no frontend:

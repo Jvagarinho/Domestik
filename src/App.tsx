@@ -9,8 +9,9 @@ import { ServiceForm } from './components/ServiceForm';
 import { ClientForm } from './components/ClientForm';
 import { UsersAdmin } from './components/UsersAdmin';
 import { ScopeSelector } from './components/ScopeSelector';
+import { LinkAccountModal } from './components/LinkAccountModal';
 import { useProfiles } from './hooks/useProfiles';
-import { applyScope } from './lib/scope';
+import { applyScope, clientOwner } from './lib/scope';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { Login } from './components/Login';
 import { MonthSelector } from './components/MonthSelector';
@@ -24,8 +25,8 @@ import { useConfirmModal } from './components/ConfirmModal';
 import { demoClients, generateDemoServices } from './lib/demoData';
 
 function AppContent() {
-  const { clients, loading: clientsLoading, addClient, updateClient, archiveClient } = useClients();
-  const { services, loading: servicesLoading, addService, updateService, deleteService, fetchServices } = useServices();
+  const { clients, loading: clientsLoading, addClient, updateClient, archiveClient, linkClientAccount } = useClients();
+  const { services, loading: servicesLoading, addService, updateService, deleteService, fetchServices, refreshServices } = useServices();
   const { user, isAdmin, signOut, loading } = useAuth();
   const { t, language, setLanguage } = useI18n();
   const { success, error } = useToast();
@@ -37,6 +38,7 @@ function AppContent() {
   const [editingClient, setEditingClient] = useState<Client | undefined>(undefined);
   const [activePage, setActivePage] = useState<'dashboard' | 'clients' | 'charts' | 'users'>('dashboard');
   const [editingService, setEditingService] = useState<Service | undefined>(undefined);
+  const [linkingClient, setLinkingClient] = useState<Client | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [demoServices, setDemoServices] = useState<Service[]>([]);
   // Âmbito de visualização do admin: null = toda a instância (os clientes
@@ -111,6 +113,20 @@ function AppContent() {
     } else {
       error(t('toast.error'));
     }
+  };
+
+  // Associa/desassocia o cliente a uma conta registada. Em caso de sucesso
+  // fecha o modal e recarrega os serviços (mudaram de dono no banco).
+  const handleLinkAccount = async (clientId: string, accountId: string | null) => {
+    const result = await linkClientAccount(clientId, accountId);
+    if (result.success) {
+      success(accountId ? t('link.linked') : t('link.unlinked'));
+      setLinkingClient(null);
+      await refreshServices();
+    } else {
+      error(result.error ?? t('link.errorGeneric'));
+    }
+    return result;
   };
 
   if (loading) {
@@ -444,6 +460,13 @@ function AppContent() {
                   {!demoMode && isAdmin && (
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button
+                        onClick={() => setLinkingClient(client)}
+                        title={t('link.title')}
+                        style={{ padding: '6px 10px', fontSize: '0.8rem', borderRadius: '999px', border: '1px solid #BAE6FD', background: '#F0F9FF', color: '#0369A1', cursor: 'pointer' }}
+                      >
+                        {t('link.button')}
+                      </button>
+                      <button
                         onClick={() => handleEditClient(client)}
                         style={{ padding: '6px 10px', fontSize: '0.8rem', borderRadius: '999px', border: '1px solid #E5E7EB', background: 'var(--white)', cursor: 'pointer' }}
                       >
@@ -490,10 +513,12 @@ function AppContent() {
           clients={displayClients}
           initialData={editingService}
           onSave={async (s) => {
-            // Com um utilizador no âmbito, o serviço é registado como dele
+            // O serviço pertence à conta dona do cliente escolhido - assim
+            // cai sempre na conta certa, com ou sem âmbito selecionado
+            const owner = clientOwner(displayClients, s.client_id) ?? scopeUserId ?? undefined;
             const result = editingService
               ? await updateService(editingService.id, s)
-              : await addService(s, scopeUserId ?? undefined);
+              : await addService(s, owner);
 
             if (!result.success) {
               throw new Error(result.error);
@@ -529,6 +554,16 @@ function AppContent() {
       </Modal>
 
       <ConfirmModal />
+
+      <LinkAccountModal
+        isOpen={linkingClient !== null}
+        onClose={() => setLinkingClient(null)}
+        client={linkingClient}
+        profiles={profiles}
+        clients={clients}
+        currentUserId={user.id}
+        onLink={handleLinkAccount}
+      />
 
       {/* Footer */}
       <footer style={{

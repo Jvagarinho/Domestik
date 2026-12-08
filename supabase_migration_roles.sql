@@ -145,3 +145,59 @@ CREATE POLICY "Admins can delete any service"
 ON public.domestik_services FOR DELETE
 TO authenticated
 USING (public.is_admin_user());
+
+-- ---------------------------------------------------------------------------
+-- 6) link_client_account(): associa um cliente criado manualmente a uma
+--    conta que se registou na app (e desassocia passando NULL).
+--    Transfere a propriedade (user_id) do cliente e dos serviços dele para
+--    a conta escolhida; uma conta só pode estar associada a um cliente.
+--    SECURITY DEFINER com verificação de admin por dentro e EXECUTE
+--    revogado de PUBLIC/anonymous. Idempotente.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.link_client_account(
+    p_client_id UUID,
+    p_account_id UUID DEFAULT NULL
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_caller UUID := auth.uid();
+BEGIN
+    IF v_caller IS NULL OR NOT public.is_admin_user() THEN
+        RAISE EXCEPTION 'only admins can associate accounts';
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.domestik_clients WHERE id = p_client_id) THEN
+        RAISE EXCEPTION 'client not found';
+    END IF;
+
+    IF p_account_id IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = p_account_id) THEN
+            RAISE EXCEPTION 'account not found';
+        END IF;
+        -- Uma conta (pessoa) corresponde a no máximo um cliente
+        IF EXISTS (
+            SELECT 1 FROM public.domestik_clients
+            WHERE user_id = p_account_id AND id <> p_client_id
+        ) THEN
+            RAISE EXCEPTION 'account already associated with another client';
+        END IF;
+    END IF;
+
+    -- Os serviços do cliente seguem a conta (o admin continua a ver todos)
+    UPDATE public.domestik_services
+    SET user_id = COALESCE(p_account_id, v_caller)
+    WHERE client_id = p_client_id;
+
+    UPDATE public.domestik_clients
+    SET user_id = COALESCE(p_account_id, v_caller)
+    WHERE id = p_client_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.link_client_account(UUID, UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.link_client_account(UUID, UUID) FROM anon;
+GRANT EXECUTE ON FUNCTION public.link_client_account(UUID, UUID) TO authenticated;

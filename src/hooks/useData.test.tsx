@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { useServices } from './useData';
-import { I18nProvider } from '../i18n';
-import type { Service } from '../types';
+import { useServices, useClients } from './useData';
+import { I18nProvider, translations } from '../i18n';
+import type { Client, Service } from '../types';
 
 // ------------------------------------------------------------------
 // Supabase falso: cadeia de consultas que regista cada chamada
@@ -39,27 +39,43 @@ vi.mock('../lib/supabase', () => {
             );
         return builder;
     };
-    return { isSupabaseConfigured: true, supabase: { from: build } };
+    // Chamadas a funções do banco (supabase.rpc) - mesmo formato thenable
+    const rpc = (name: string, params: unknown) => {
+        mockCalls.push({ table: 'rpc', method: name, args: [params] });
+        return {
+            then: (
+                onFulfilled: (value: unknown) => unknown,
+                onRejected: (reason: unknown) => unknown,
+            ) =>
+                Promise.resolve(mockResults['rpc'] ?? { data: null, error: null }).then(
+                    onFulfilled,
+                    onRejected,
+                ),
+        };
+    };
+    return { isSupabaseConfigured: true, supabase: { from: build, rpc } };
 });
 
-vi.mock('./useAuth', () => ({
-    useAuth: () => ({
-        user: { id: 'user-123' },
-        loading: false,
-        isAdmin: true,
-        signOut: vi.fn(),
-    }),
-}));
+vi.mock('./useAuth', () => {
+    // Identidade estável: useClients refaz o fetch quando `user` muda de
+    // identidade - um objeto novo por render meteria o efeito em loop
+    const user = { id: 'user-123' };
+    return {
+        useAuth: () => ({ user, loading: false, isAdmin: true, signOut: vi.fn() }),
+    };
+});
 
-vi.mock('./useToast', () => ({
-    useToast: () => ({
+vi.mock('./useToast', () => {
+    // Mesmo motivo: showError tem de ser estável para os callbacks do hook
+    const toast = {
         success: vi.fn(),
         error: vi.fn(),
         loading: vi.fn(),
         dismiss: vi.fn(),
         promise: vi.fn(),
-    }),
-}));
+    };
+    return { useToast: () => toast };
+});
 
 const wrapper = ({ children }: { children: ReactNode }) => (
     <I18nProvider>{children}</I18nProvider>
@@ -90,6 +106,8 @@ beforeEach(() => {
     for (const key of Object.keys(mockResults)) delete mockResults[key];
     mockResults['domestik_services'] = { data: [], error: null };
     mockResults['domestik_clients'] = { data: [], error: null };
+    mockResults['rpc'] = { data: null, error: null };
+    window.localStorage.setItem('domestik_lang', 'en');
 });
 
 describe('useServices - isolamento de dados', () => {
@@ -243,5 +261,89 @@ describe('useServices - mutações', () => {
 
         expect(outcome?.success).toBe(false);
         expect(callsTo('update')).toHaveLength(0);
+    });
+});
+
+describe('useClients - associação de conta (link_client_account)', () => {
+    const client: Client = {
+        id: 'c1',
+        name: 'Maria Silva',
+        color: '#10B981',
+        user_id: 'user-123',
+    };
+
+    const renderClients = async () => {
+        mockResults['domestik_clients'] = { data: [client], error: null };
+        const rendered = renderHook(() => useClients(), { wrapper });
+        await waitFor(() => expect(rendered.result.current.clients).toHaveLength(1));
+        return rendered;
+    };
+
+    it('chama a função do banco e transfere a propriedade do cliente', async () => {
+        const { result } = await renderClients();
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.linkClientAccount('c1', 'user-maria');
+        });
+
+        expect(outcome?.success).toBe(true);
+
+        const calls = mockCalls.filter((call) => call.method === 'link_client_account');
+        expect(calls).toHaveLength(1);
+        expect(calls[0].table).toBe('rpc');
+        expect(calls[0].args[0]).toEqual({
+            p_client_id: 'c1',
+            p_account_id: 'user-maria',
+        });
+        // A lista em memória acompanha a transferência
+        expect(result.current.clients[0].user_id).toBe('user-maria');
+    });
+
+    it('desassociar devolve a propriedade à conta do próprio utilizador', async () => {
+        mockResults['domestik_clients'] = { data: [{ ...client, user_id: 'user-maria' }], error: null };
+        const { result } = renderHook(() => useClients(), { wrapper });
+        await waitFor(() => expect(result.current.clients).toHaveLength(1));
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.linkClientAccount('c1', null);
+        });
+
+        expect(outcome?.success).toBe(true);
+        const calls = mockCalls.filter((call) => call.method === 'link_client_account');
+        expect(calls[0].args[0]).toEqual({ p_client_id: 'c1', p_account_id: null });
+        expect(result.current.clients[0].user_id).toBe('user-123');
+    });
+
+    it('conta já associada a outro cliente devolve o erro traduzido', async () => {
+        mockResults['rpc'] = {
+            data: null,
+            error: { message: 'account already associated with another client' },
+        };
+        const { result } = await renderClients();
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.linkClientAccount('c1', 'user-joao');
+        });
+
+        expect(outcome?.success).toBe(false);
+        expect(outcome?.error).toBe(translations.en['link.errorTaken']);
+        // Sem atualização local quando o banco recusa
+        expect(result.current.clients[0].user_id).toBe('user-123');
+    });
+
+    it('qualquer outro erro do banco devolve o erro genérico', async () => {
+        mockResults['rpc'] = { data: null, error: { message: 'permission denied' } };
+        const { result } = await renderClients();
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.linkClientAccount('c1', 'user-maria');
+        });
+
+        expect(outcome?.success).toBe(false);
+        expect(outcome?.error).toBe(translations.en['link.errorGeneric']);
     });
 });
