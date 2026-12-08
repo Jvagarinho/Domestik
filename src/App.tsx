@@ -312,8 +312,8 @@ function AppContent() {
           <ServiceHistory
             services={displayServices}
             clients={displayClients}
-            onDelete={deleteService}
-            onEdit={handleEditService}
+            onDelete={demoMode ? undefined : deleteService}
+            onEdit={demoMode ? undefined : handleEditService}
             onAdd={isAdmin && !demoMode ? () => setIsServiceModalOpen(true) : undefined}
             selectedDate={selectedDate}
           />

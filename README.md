@@ -59,10 +59,6 @@ Built with modern web technologies and a focus on user experience, Domestik help
 
 Try Domestik instantly with our demo mode! Click the **Demo** button in the header to load the app with sample data showcasing all features.
 
-<p align="center">
-  <img src="demo-screenshot.png" alt="Domestik Demo" width="800">
-</p>
-
 ## Installation
 
 ### Prerequisites
@@ -84,7 +80,10 @@ npm install
 ```
 
 3. **Configure environment variables**
-Create a `.env` file in the root directory:
+Copy the example file and fill in your Supabase credentials:
+```bash
+cp .env.example .env
+```
 ```env
 VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key

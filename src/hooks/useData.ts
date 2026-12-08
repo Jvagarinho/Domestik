@@ -4,6 +4,7 @@ import type { Client, Service } from '../types';
 import { useAuth } from './useAuth';
 import { validateClient, validateService } from '../lib/validation';
 import { useToast } from './useToast';
+import { useI18n, translateValidation } from '../i18n';
 
 export interface UseClientsReturn {
     clients: Client[];
@@ -22,6 +23,7 @@ export function useClients(): UseClientsReturn {
     const [error, setError] = useState<string | null>(null);
     const { user } = useAuth();
     const { error: showError } = useToast();
+    const { t } = useI18n();
 
     // Verificar se o cliente pertence ao utilizador atual
     const isOwner = useCallback(
@@ -70,7 +72,7 @@ export function useClients(): UseClientsReturn {
         // Validate input
         const validation = validateClient({ name, color });
         if (!validation.success) {
-            return { success: false, error: validation.errors.join(', ') };
+            return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
         }
 
         try {
@@ -96,7 +98,7 @@ export function useClients(): UseClientsReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to add client';
             return { success: false, error: errorMsg };
         }
-    }, [user]);
+    }, [user, t]);
 
     const updateClient = useCallback(async (id: string, updates: Partial<Client>): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
@@ -117,7 +119,7 @@ export function useClients(): UseClientsReturn {
             };
             const validation = validateClient(clientToValidate);
             if (!validation.success) {
-                return { success: false, error: validation.errors.join(', ') };
+                return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
             }
         }
 
@@ -144,7 +146,7 @@ export function useClients(): UseClientsReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to update client';
             return { success: false, error: errorMsg };
         }
-    }, [user, isOwner, clients]);
+    }, [user, isOwner, clients, t]);
 
     const archiveClient = useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
@@ -213,6 +215,7 @@ export function useServices(): UseServicesReturn {
     const [error, setError] = useState<string | null>(null);
     const { user } = useAuth();
     const { error: showError } = useToast();
+    const { t } = useI18n();
 
     // Últimos filtros aplicados - permite às mutações refrescar exatamente
     // a mesma consulta (mesmo período/página) sem o componente pai o repetir
@@ -283,7 +286,7 @@ export function useServices(): UseServicesReturn {
         // Validate input
         const validation = validateService(service);
         if (!validation.success) {
-            return { success: false, error: validation.errors.join(', ') };
+            return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
         }
 
         try {
@@ -306,7 +309,7 @@ export function useServices(): UseServicesReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to add service';
             return { success: false, error: errorMsg };
         }
-    }, [user, refreshServices]);
+    }, [user, refreshServices, t]);
 
     const updateService = useCallback(async (id: string, updates: Partial<Service>): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
@@ -330,7 +333,7 @@ export function useServices(): UseServicesReturn {
             };
             const validation = validateService(serviceToValidate);
             if (!validation.success) {
-                return { success: false, error: validation.errors.join(', ') };
+                return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
             }
         }
 
@@ -352,7 +355,7 @@ export function useServices(): UseServicesReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to update service';
             return { success: false, error: errorMsg };
         }
-    }, [user, isOwner, services, refreshServices]);
+    }, [user, isOwner, services, refreshServices, t]);
 
     const deleteService = useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {

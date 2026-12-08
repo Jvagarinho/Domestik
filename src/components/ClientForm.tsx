@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Client } from '../types';
-import { useI18n } from '../i18n';
+import { useI18n, translateValidation } from '../i18n';
 import { validateClient } from '../lib/validation';
 import { useToast } from '../hooks/useToast';
 
@@ -78,8 +78,8 @@ export function ClientForm({ initialClient, onSave, onClose }: ClientFormProps) 
                     color: '#B91C1C',
                     fontSize: '0.875rem'
                 }}>
-                    {errors.map((error, index) => (
-                        <div key={index}>{error}</div>
+                    {errors.map((code, index) => (
+                        <div key={index}>{translateValidation(code, t)}</div>
                     ))}
                 </div>
             )}
@@ -148,7 +148,7 @@ export function ClientForm({ initialClient, onSave, onClose }: ClientFormProps) 
                     cursor: isSubmitting ? 'not-allowed' : 'pointer'
                 }}
             >
-                {isSubmitting ? 'Saving...' : (initialClient ? t('clientForm.saveChanges') : t('clientForm.addClient'))}
+                {isSubmitting ? t('clientForm.saving') : (initialClient ? t('clientForm.saveChanges') : t('clientForm.addClient'))}
             </button>
         </form>
     );

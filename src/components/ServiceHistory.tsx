@@ -14,8 +14,10 @@ type SortOrder = 'asc' | 'desc';
 interface ServiceHistoryProps {
     services: Service[];
     clients: Client[];
-    onDelete: (id: string) => Promise<{ success: boolean; error?: string }>;
-    onEdit: (service: Service) => void;
+    /** Ausente em modo demo - esconde o botão de eliminar */
+    onDelete?: (id: string) => Promise<{ success: boolean; error?: string }>;
+    /** Ausente em modo demo - esconde o botão de editar */
+    onEdit?: (service: Service) => void;
     onAdd?: () => void;
     selectedDate: Date;
 }
@@ -90,6 +92,7 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
     });
 
     const handleDelete = async (id: string) => {
+        if (!onDelete) return;
         const confirmed = await confirm({
             title: t('history.title'),
             message: t('history.confirmDelete'),
@@ -363,7 +366,7 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                                     }} />
                                     <div style={{ flex: 1 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-                                            <span style={{ fontWeight: 600 }}>{s.client?.name || 'Unknown Client'}</span>
+                                            <span style={{ fontWeight: 600 }}>{s.client?.name || t('history.unknownClient')}</span>
                                             <span style={{ fontWeight: 700, color: '#2F4F4F' }}>
                                                 {currencySymbol}
                                                 {s.total.toFixed(2)}
@@ -383,7 +386,9 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                                             </span>
                                         </div>
                                     </div>
+                                    {(onEdit || onDelete) && (
                                     <div style={{ display: 'flex', gap: '8px' }}>
+                                        {onEdit && (
                                         <button
                                             onClick={() => onEdit(s)}
                                             style={{
@@ -403,6 +408,8 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                                         >
                                             <Edit2 size={22} />
                                         </button>
+                                        )}
+                                        {onDelete && (
                                         <button
                                             onClick={() => handleDelete(s.id)}
                                             style={{
@@ -422,7 +429,9 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                                         >
                                             <Trash2 size={22} />
                                         </button>
+                                        )}
                                     </div>
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -442,7 +451,7 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                 endDate={endDate}
                 minValue={minValue}
                 maxValue={maxValue}
-                getClientName={(id) => clients.find(c => c.id === id)?.name || 'Unknown Client'}
+                getClientName={(id) => clients.find(c => c.id === id)?.name || t('history.unknownClient')}
             />
         </div>
     );

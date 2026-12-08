@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 const translations = {
   en: {
     'app.loading': 'Initializing Domestik...',
@@ -46,11 +45,38 @@ const translations = {
     'login.createOne': 'Create one now',
     'login.signInInstead': 'Sign in instead',
     'login.signupSuccess': 'Registration successful! Please sign in.',
+    'login.forgotPassword': 'Forgot your password?',
+    'login.resetTitle': 'Reset Password',
+    'login.resetSubtitle': 'Enter your email and we will send you a recovery link',
+    'login.resetSend': 'Send recovery link',
+    'login.resetSent': 'Recovery link sent! Check your email inbox.',
+    'login.newPasswordLabel': 'New Password',
+    'login.updatePassword': 'Update Password',
+    'login.passwordUpdated': 'Password updated successfully. Please sign in.',
+    'login.backToSignIn': 'Back to sign in',
+    'auth.invalidCredentials': 'Incorrect email or password. Please try again.',
+    'auth.emailNotConfirmed': 'Please confirm your email address before signing in.',
+    'auth.weakPassword': 'Password must be at least 6 characters.',
+    'auth.userExists': 'An account with this email already exists.',
+    'auth.rateLimit': 'Too many attempts. Please wait a moment and try again.',
+    'auth.generic': 'Authentication failed. Please try again.',
     'clientForm.nameLabel': 'Client Name',
     'clientForm.namePlaceholder': 'e.g. Maria Silva',
     'clientForm.colorLabel': 'Identify with Color',
     'clientForm.saveChanges': 'Save Changes',
     'clientForm.addClient': 'Add Client',
+    'clientForm.saving': 'Saving...',
+    'history.unknownClient': 'Unknown Client',
+    'validation.name.min': 'Name must be at least 2 characters',
+    'validation.name.max': 'Name must be less than 100 characters',
+    'validation.color.format': 'Invalid color format',
+    'validation.service.date': 'Invalid date format (YYYY-MM-DD)',
+    'validation.service.client': 'Please select a client',
+    'validation.service.hours.min': 'Minimum 0.5 hours',
+    'validation.service.hours.max': 'Maximum 24 hours per day',
+    'validation.service.rate.min': 'Rate must be greater than 0',
+    'validation.service.rate.max': 'Rate seems too high',
+    'validation.service.total': 'Total must be positive',
     'serviceForm.selectClientAlert': 'Please select a client',
     'serviceForm.dateLabel': 'Date',
     'serviceForm.clientLabel': 'Client',
@@ -59,6 +85,7 @@ const translations = {
     'serviceForm.rateLabel': 'Rate ($/hr)',
     'serviceForm.totalLabel': 'Total for the Day',
     'serviceForm.save': 'Save Service',
+    'serviceForm.saving': 'Saving...',
     'history.title': 'History',
     'history.allClients': 'All Clients',
     'history.empty': 'Ready to start the day?',
@@ -140,11 +167,38 @@ const translations = {
     'login.createOne': 'Criar agora',
     'login.signInInstead': 'Entrar em vez disso',
     'login.signupSuccess': 'Cadastro realizado com sucesso! Faça login.',
+    'login.forgotPassword': 'Esqueceu a palavra-passe?',
+    'login.resetTitle': 'Recuperar palavra-passe',
+    'login.resetSubtitle': 'Informe seu e-mail e enviaremos um link de recuperação',
+    'login.resetSend': 'Enviar link de recuperação',
+    'login.resetSent': 'Link de recuperação enviado! Verifique sua caixa de entrada.',
+    'login.newPasswordLabel': 'Nova palavra-passe',
+    'login.updatePassword': 'Atualizar palavra-passe',
+    'login.passwordUpdated': 'Palavra-passe atualizada com sucesso. Faça login.',
+    'login.backToSignIn': 'Voltar ao login',
+    'auth.invalidCredentials': 'E-mail ou palavra-passe incorretos. Tente novamente.',
+    'auth.emailNotConfirmed': 'Confirme seu endereço de e-mail antes de entrar.',
+    'auth.weakPassword': 'A palavra-passe deve ter pelo menos 6 caracteres.',
+    'auth.userExists': 'Já existe uma conta com este e-mail.',
+    'auth.rateLimit': 'Muitas tentativas. Aguarde um momento e tente novamente.',
+    'auth.generic': 'Falha na autenticação. Tente novamente.',
     'clientForm.nameLabel': 'Nome do cliente',
     'clientForm.namePlaceholder': 'ex.: Maria Silva',
     'clientForm.colorLabel': 'Identificar com cor',
     'clientForm.saveChanges': 'Salvar alterações',
     'clientForm.addClient': 'Adicionar cliente',
+    'clientForm.saving': 'Salvando...',
+    'history.unknownClient': 'Cliente desconhecido',
+    'validation.name.min': 'O nome deve ter pelo menos 2 caracteres',
+    'validation.name.max': 'O nome deve ter menos de 100 caracteres',
+    'validation.color.format': 'Formato de cor inválido',
+    'validation.service.date': 'Formato de data inválido (AAAA-MM-DD)',
+    'validation.service.client': 'Selecione um cliente',
+    'validation.service.hours.min': 'Mínimo de 0,5 horas',
+    'validation.service.hours.max': 'Máximo de 24 horas por dia',
+    'validation.service.rate.min': 'A taxa deve ser maior que 0',
+    'validation.service.rate.max': 'A taxa parece elevada demais',
+    'validation.service.total': 'O total deve ser positivo',
     'serviceForm.selectClientAlert': 'Selecione um cliente',
     'serviceForm.dateLabel': 'Data',
     'serviceForm.clientLabel': 'Cliente',
@@ -153,6 +207,7 @@ const translations = {
     'serviceForm.rateLabel': 'Valor (€/h)',
     'serviceForm.totalLabel': 'Total do dia',
     'serviceForm.save': 'Salvar serviço',
+    'serviceForm.saving': 'Salvando...',
     'history.title': 'Histórico',
     'history.allClients': 'Todos os clientes',
     'history.empty': 'Pronto para começar o dia?',
@@ -196,7 +251,7 @@ const translations = {
 } as const;
 
 type Language = 'en' | 'pt';
-type TranslationKey = keyof typeof translations.en | keyof typeof translations.pt;
+type TranslationKey = keyof typeof translations.en;
 
 interface I18nContextValue {
   language: Language;
@@ -206,34 +261,52 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 
+// Idioma guardado > idioma do navegador (pt-PT, pt-BR, ...) > inglês
+function detectLanguage(): Language {
+  if (typeof window === 'undefined') return 'en';
+  const stored = window.localStorage.getItem('domestik_lang');
+  if (stored === 'en' || stored === 'pt') return stored;
+  return navigator.language?.toLowerCase().startsWith('pt') ? 'pt' : 'en';
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('en');
+  const [language, setLanguageState] = useState<Language>(detectLanguage);
 
+  // Mantém o atributo <html lang> sincronizado (acessibilidade e SEO)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const stored = window.localStorage.getItem('domestik_lang');
-    if (stored === 'en' || stored === 'pt') {
-      setLanguageState(stored);
-    }
-  }, []);
+    document.documentElement.lang = language;
+  }, [language]);
 
-  const setLanguage = (lang: Language) => {
+  const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('domestik_lang', lang);
     }
-  };
+  }, []);
 
-  const t = (key: TranslationKey) => {
+  // Memoizado para que a identidade de `t` só mude quando o idioma mudar -
+  // é essencial para poder usá-lo nas dependências de useCallback/useEffect
+  const t = useCallback((key: TranslationKey) => {
     const table = translations[language];
     return table[key] ?? translations.en[key];
-  };
+  }, [language]);
+
+  const value = useMemo(
+    () => ({ language, setLanguage, t }),
+    [language, setLanguage, t]
+  );
 
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t }}>
+    <I18nContext.Provider value={value}>
       {children}
     </I18nContext.Provider>
   );
+}
+
+// Traduz um código de erro de validação (ver src/lib/validation.ts).
+// Se o código não tiver tradução, devolve o próprio código.
+export function translateValidation(code: string, t: (key: TranslationKey) => string): string {
+  return t(`validation.${code}` as TranslationKey) || code;
 }
 
 export function useI18n() {

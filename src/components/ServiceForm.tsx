@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Client, Service } from '../types';
-import { useI18n } from '../i18n';
+import { useI18n, translateValidation } from '../i18n';
 import { validateService } from '../lib/validation';
 import { useToast } from '../hooks/useToast';
 
@@ -80,8 +80,8 @@ export function ServiceForm({ clients, initialData, onSave, onClose }: ServiceFo
                     color: '#B91C1C',
                     fontSize: '0.875rem'
                 }}>
-                    {errors.map((error, index) => (
-                        <div key={index}>{error}</div>
+                    {errors.map((code, index) => (
+                        <div key={index}>{translateValidation(code, t)}</div>
                     ))}
                 </div>
             )}
@@ -186,7 +186,7 @@ export function ServiceForm({ clients, initialData, onSave, onClose }: ServiceFo
                     cursor: isSubmitting ? 'not-allowed' : 'pointer'
                 }}
             >
-                {isSubmitting ? 'Saving...' : t('serviceForm.save')}
+                {isSubmitting ? t('serviceForm.saving') : t('serviceForm.save')}
             </button>
         </form>
     );

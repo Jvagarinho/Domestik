@@ -1,14 +1,16 @@
 import { z } from 'zod';
 
 // Client Schema
+// NOTA: as mensagens são CÓDIGOS estáveis (ex.: 'name.min') - as frases
+// visíveis ao utilizador são traduzidas em src/i18n.tsx (validation.*)
 export const clientSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string()
-    .min(2, 'Name must be at least 2 characters')
-    .max(100, 'Name must be less than 100 characters')
+    .min(2, 'name.min')
+    .max(100, 'name.max')
     .trim(),
   color: z.string()
-    .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid color format')
+    .regex(/^#[0-9A-Fa-f]{6}$/, 'color.format')
     .default('#10B981'),
   archived: z.boolean().default(false),
   created_at: z.string().datetime().optional(),
@@ -20,16 +22,16 @@ export type ClientInput = z.infer<typeof clientSchema>;
 export const serviceSchema = z.object({
   id: z.string().uuid().optional(),
   date: z.string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'),
-  client_id: z.string().uuid('Please select a client'),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'service.date'),
+  client_id: z.string().uuid('service.client'),
   time_worked: z.number()
-    .min(0.5, 'Minimum 0.5 hours')
-    .max(24, 'Maximum 24 hours per day'),
+    .min(0.5, 'service.hours.min')
+    .max(24, 'service.hours.max'),
   hourly_rate: z.number()
-    .min(0.01, 'Rate must be greater than 0')
-    .max(1000, 'Rate seems too high'),
+    .min(0.01, 'service.rate.min')
+    .max(1000, 'service.rate.max'),
   total: z.number()
-    .min(0, 'Total must be positive'),
+    .min(0, 'service.total'),
   created_at: z.string().datetime().optional(),
 });
 
