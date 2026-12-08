@@ -1,5 +1,7 @@
 # Domestik
 
+[![CI](https://github.com/Jvagarinho/Domestik/actions/workflows/ci.yml/badge.svg)](https://github.com/Jvagarinho/Domestik/actions/workflows/ci.yml)
+
 <p align="center">
   <img src="public/logo.png" alt="Domestik Logo" width="120">
 </p>
@@ -99,6 +101,12 @@ npm run dev
 npm run build
 ```
 
+6. **Run the tests**
+```bash
+npm test          # single run
+npm run test:watch # watch mode
+```
+
 ## Usage
 
 ### Getting Started
@@ -128,6 +136,8 @@ Perfect for exploring the app before committing:
 - **Date Handling**: date-fns
 - **Icons**: Lucide React
 - **State Management**: React Hooks
+- **Testing**: Vitest + Testing Library
+- **CI**: GitHub Actions (lint · test · build)
 
 ## Project Structure
 

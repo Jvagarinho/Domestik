@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-const translations = {
+// Exportado para os testes garantirem paridade EN/PT (ver i18n.test.ts)
+export const translations = {
   en: {
     'app.loading': 'Initializing Domestik...',
     'app.welcomePrefix': 'Welcome back,',

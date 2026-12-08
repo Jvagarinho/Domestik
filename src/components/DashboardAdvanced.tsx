@@ -10,7 +10,8 @@ interface DashboardAdvancedProps {
   year: number;
 }
 
-function aggregateByMonth(services: Service[], year: number): number[] {
+/** Agrega os totais mensais de um ano - exportado para testes */
+export function aggregateByMonth(services: Service[], year: number): number[] {
   const totals = new Array<number>(12).fill(0);
   services.forEach((s) => {
     // parseISO evita o deslocamento de fuso horário que new Date('yyyy-MM-dd') provoca

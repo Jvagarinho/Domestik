@@ -12,11 +12,11 @@ interface ExportFilters {
 
 // Escapa um campo CSV conforme RFC 4180: envolve em aspas e duplica as aspas internas.
 // Sem isto, nomes como "Silva, Maria" ou "O'Brien" estragam a linha do relatório.
-const escapeCsvField = (value: string): string =>
+export const escapeCsvField = (value: string): string =>
     /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
 // BOM garante que o Excel interpreta corretamente os caracteres € e acentos (UTF-8)
-const toCsv = (rows: string[][]): string =>
+export const toCsv = (rows: string[][]): string =>
     '\uFEFF' + rows.map(row => row.map(escapeCsvField).join(',')).join('\r\n');
 
 // Escapa texto injetado no HTML dos relatórios (nomes de clientes, filtros)
