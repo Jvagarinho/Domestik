@@ -39,9 +39,33 @@ WITH CHECK (public.is_admin_user());
 
 **Função `link_client_account()` (SECURITY DEFINER):** associa um cliente
 criado manualmente a uma conta registada, transferindo a propriedade do
-cliente e dos serviços numa só operação atómica. Como faz UPDATEs diretos, a
-verificação de admin está **dentro** da função, o `EXECUTE` está revogado de
-`PUBLIC`/`anon` e uma conta só pode estar associada a **um** cliente.
+cliente, dos serviços **e dos compromissos** numa só operação atómica. Como
+faz UPDATEs diretos, a verificação de admin está **dentro** da função, o
+`EXECUTE` está revogado de `PUBLIC`/`anon` e uma conta só pode estar associada
+a **um** cliente.
+
+**Agendamento (`domestik_appointments`):** a tabela segue o mesmo modelo, com
+duas regras adicionais - uma conta normal só insere/edita compromissos **dos
+próprios** e apenas para o cliente que lhe está associado (a policy faz
+`EXISTS` sobre `domestik_clients`), e o estado `confirmed` só pode ser
+definido por um admin. Como a RLS não permite comparar com a linha anterior,
+essa regra está num trigger (`appointment_confirm_guard`), ou seja, também é
+aplicada no banco e não pode ser contornada pelo browser:
+
+```sql
+-- Insert/Update: admin em tudo; conta normal só nos próprios E do seu cliente
+WITH CHECK (
+  public.is_admin_user()
+  OR (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.domestik_clients c
+      WHERE c.id = client_id AND c.user_id = auth.uid()
+    )
+  )
+);
+-- Trigger: se um não-admin tentar passar a "confirmed", a transação falha
+```
 
 ### 2. Verificação de Ownership no Frontend ✅
 
@@ -82,12 +106,14 @@ filtro em memória (`src/lib/scope.ts`) - não altera o que a query devolve.
 
 ### 4. Centralização de Operações CRUD ✅
 
-Todas as operações na base de dados passam pelos hooks `useClients` e `useServices`:
+Todas as operações na base de dados passam pelos hooks `useClients`,
+`useServices` e `useAppointments`:
 
 - ✅ `addClient` - cria cliente com `user_id` automático (ou o do utilizador com o âmbito ativo, para admins)
 - ✅ `updateClient` / `archiveClient` - só sobre registos carregados, com a policy RLS como fronteira final
 - ✅ `addService` - cria serviço com `user_id` automático (ou o do âmbito ativo)
 - ✅ `updateService` / `deleteService` - só sobre registos carregados, com a policy RLS como fronteira final
+- ✅ `addAppointment` / `updateAppointment` / `deleteAppointment` - idem para compromissos; o `user_id` é o da conta dona do cliente escolhido
 
 ### 5. Validação de Input com Zod ✅
 

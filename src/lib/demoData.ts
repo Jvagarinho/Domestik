@@ -1,4 +1,4 @@
-import type { Client, Service } from '../types';
+import type { Appointment, AppointmentStatus, Client, Service } from '../types';
 
 // Demo clients
 export const demoClients: Client[] = [
@@ -45,3 +45,39 @@ export function generateDemoServices(): Service[] {
 }
 
 export const demoServices = generateDemoServices();
+
+// Generate demo appointments around the current month (and the next one)
+export function generateDemoAppointments(): Appointment[] {
+  const appointments: Appointment[] = [];
+  const now = new Date();
+  const subjects = [
+    'Limpeza geral',
+    'Passar a roupa',
+    'Compra semanal',
+    'Limpeza de quartos',
+    'Organização de armários',
+  ];
+  const statuses: AppointmentStatus[] = ['pending', 'confirmed', 'confirmed', 'cancelled'];
+  const pad = (value: number) => String(value).padStart(2, '0');
+
+  for (let i = 0; i < 10; i++) {
+    const client = demoClients[i % demoClients.length];
+    // Os dois últimos caem no mês seguinte para mostrar a navegação de mês
+    const date = new Date(now.getFullYear(), now.getMonth() + (i >= 8 ? 1 : 0), 1 + Math.floor(Math.random() * 28));
+    const hour = 8 + Math.floor(Math.random() * 9);
+
+    appointments.push({
+      id: `demo-appointment-${i}`,
+      date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+      time: `${pad(hour)}:${Math.random() < 0.5 ? '00' : '30'}`,
+      title: subjects[i % subjects.length],
+      notes: i % 3 === 0 ? 'Chave reservada sob o tapete da entrada' : null,
+      status: statuses[i % statuses.length],
+      client_id: client.id,
+      client,
+      created_at: now.toISOString(),
+    });
+  }
+
+  return appointments.sort((a, b) => a.date.localeCompare(b.date));
+}

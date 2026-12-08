@@ -24,6 +24,23 @@ CREATE TABLE IF NOT EXISTS domestik_services (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Create appointments table (agendamento de compromissos)
+-- O admin cria compromissos para qualquer cliente; uma conta associada a um
+-- cliente cria os seus próprios (user_id = auth.uid() + client_id = o seu).
+-- status: 'pending' (pedido do cliente, à espera de confirmação) |
+--         'confirmed' (só o admin pode marcar) | 'cancelled'
+CREATE TABLE IF NOT EXISTS domestik_appointments (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  date DATE NOT NULL,
+  time TEXT CHECK (time IS NULL OR time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 2 AND 120),
+  notes TEXT CHECK (notes IS NULL OR char_length(notes) <= 500),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+  client_id UUID NOT NULL REFERENCES domestik_clients(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES auth.users(id) DEFAULT auth.uid(),
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 -- Create profiles table
 -- email é guardado no signup para o painel de administração (auth.users não é legível)
 CREATE TABLE IF NOT EXISTS domestik_profiles (
@@ -78,6 +95,7 @@ CREATE TRIGGER on_auth_user_created
 ALTER TABLE domestik_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE domestik_clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE domestik_services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE domestik_appointments ENABLE ROW LEVEL SECURITY;
 
 -- PROFILES POLICIES
 -- Leitura: cada um vê o próprio perfil; admins veem todos (painel de gestão).
@@ -177,6 +195,87 @@ ON public.domestik_services FOR DELETE
 TO authenticated
 USING (public.is_admin_user());
 
+-- APPOINTMENTS POLICIES
+-- Leitura: o admin vê TODOS os compromissos da instância; cada conta vê
+--   apenas os seus (auth.uid() = user_id).
+-- Escrita: o admin insere/edita/apaga em qualquer registo; uma conta normal
+--   só toca nos próprios E só para o cliente que lhe está associado (a
+--   subquery garante que não agenda "em nome" de outro cliente).
+DROP POLICY IF EXISTS "Allow all access" ON public.domestik_appointments;
+DROP POLICY IF EXISTS "View own appointments, all as admin" ON public.domestik_appointments;
+DROP POLICY IF EXISTS "Insert own appointments" ON public.domestik_appointments;
+DROP POLICY IF EXISTS "Update own appointments" ON public.domestik_appointments;
+DROP POLICY IF EXISTS "Delete own appointments" ON public.domestik_appointments;
+
+CREATE POLICY "View own appointments, all as admin"
+ON public.domestik_appointments FOR SELECT
+TO authenticated
+USING (public.is_admin_user() OR auth.uid() = user_id);
+
+CREATE POLICY "Insert own appointments"
+ON public.domestik_appointments FOR INSERT
+TO authenticated
+WITH CHECK (
+  public.is_admin_user()
+  OR (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.domestik_clients c
+      WHERE c.id = client_id AND c.user_id = auth.uid()
+    )
+  )
+);
+
+CREATE POLICY "Update own appointments"
+ON public.domestik_appointments FOR UPDATE
+TO authenticated
+USING (public.is_admin_user() OR auth.uid() = user_id)
+WITH CHECK (
+  public.is_admin_user()
+  OR (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM public.domestik_clients c
+      WHERE c.id = client_id AND c.user_id = auth.uid()
+    )
+  )
+);
+
+CREATE POLICY "Delete own appointments"
+ON public.domestik_appointments FOR DELETE
+TO authenticated
+USING (public.is_admin_user() OR auth.uid() = user_id);
+
+-- Guarda de estado: só um admin pode passar um compromisso a "confirmed"
+-- (um cliente pode criar/editar/cancelar os seus, mas não se auto-confirma).
+-- A RLS não permite comparar com a linha antiga, daí o trigger.
+CREATE OR REPLACE FUNCTION public.appointment_confirm_guard()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_admin_user() AND NEW.status = 'confirmed' THEN
+    -- Edição de um compromisso já confirmado mantém o estado - só se bloqueia
+    -- a TRANSIÇÃO para "confirmed"
+    IF TG_OP = 'UPDATE' AND OLD.status = 'confirmed' THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'only admins can confirm appointments';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS appointment_confirm_guard ON public.domestik_appointments;
+CREATE TRIGGER appointment_confirm_guard
+  BEFORE INSERT OR UPDATE ON public.domestik_appointments
+  FOR EACH ROW EXECUTE FUNCTION public.appointment_confirm_guard();
+
+-- Privilégios explícitos (a RLS continua a ser a fronteira real; anon não toca aqui)
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.domestik_appointments TO authenticated;
+REVOKE ALL ON public.domestik_appointments FROM anon;
+
 -- ---------------------------------------------------------------------------
 -- link_client_account(): associa um cliente criado manualmente a uma conta
 -- que se registou na app (e desassocia passando NULL).
@@ -220,8 +319,13 @@ BEGIN
         END IF;
     END IF;
 
-    -- Os serviços do cliente seguem a conta (o admin continua a ver todos)
+    -- Os serviços e compromissos do cliente seguem a conta (o admin
+    -- continua a ver todos)
     UPDATE public.domestik_services
+    SET user_id = COALESCE(p_account_id, v_caller)
+    WHERE client_id = p_client_id;
+
+    UPDATE public.domestik_appointments
     SET user_id = COALESCE(p_account_id, v_caller)
     WHERE client_id = p_client_id;
 

@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Users, LogOut, LayoutDashboard, BarChart3, Play, Square, UserCog } from 'lucide-react';
-import { useClients, useServices } from './hooks/useData';
+import { Users, LogOut, LayoutDashboard, BarChart3, Play, Square, UserCog, CalendarClock } from 'lucide-react';
+import { useClients, useServices, useAppointments } from './hooks/useData';
 import { Dashboard } from './components/Dashboard';
 import { DashboardAdvanced } from './components/DashboardAdvanced';
 import { ServiceHistory } from './components/ServiceHistory';
+import { Appointments } from './components/Appointments';
 import { Modal } from './components/Modal';
 import { ServiceForm } from './components/ServiceForm';
+import { AppointmentForm } from './components/AppointmentForm';
 import { ClientForm } from './components/ClientForm';
 import { UsersAdmin } from './components/UsersAdmin';
 import { ScopeSelector } from './components/ScopeSelector';
@@ -16,17 +18,18 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { Login } from './components/Login';
 import { MonthSelector } from './components/MonthSelector';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, format } from 'date-fns';
-import type { Service, Client } from './types';
+import type { Appointment, AppointmentStatus, Service, Client } from './types';
 import { isSupabaseConfigured } from './lib/supabase';
 import { I18nProvider, useI18n } from './i18n';
 import { ToastProvider, useToast } from './hooks/useToast';
 import { Loading, CardSkeleton, DashboardSkeleton } from './components/Loading';
 import { useConfirmModal } from './components/ConfirmModal';
-import { demoClients, generateDemoServices } from './lib/demoData';
+import { demoClients, generateDemoServices, generateDemoAppointments } from './lib/demoData';
 
 function AppContent() {
   const { clients, loading: clientsLoading, addClient, updateClient, archiveClient, linkClientAccount } = useClients();
   const { services, loading: servicesLoading, addService, updateService, deleteService, fetchServices, refreshServices } = useServices();
+  const { appointments, loading: appointmentsLoading, addAppointment, updateAppointment, deleteAppointment, fetchAppointments } = useAppointments();
   const { user, isAdmin, signOut, loading } = useAuth();
   const { t, language, setLanguage } = useI18n();
   const { success, error } = useToast();
@@ -34,27 +37,32 @@ function AppContent() {
   const [selectedDate, setSelectedDate] = useState(new Date());
 
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
+  const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | undefined>(undefined);
-  const [activePage, setActivePage] = useState<'dashboard' | 'clients' | 'charts' | 'users'>('dashboard');
+  const [activePage, setActivePage] = useState<'dashboard' | 'clients' | 'charts' | 'users' | 'appointments'>('dashboard');
   const [editingService, setEditingService] = useState<Service | undefined>(undefined);
+  const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>(undefined);
   const [linkingClient, setLinkingClient] = useState<Client | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [demoServices, setDemoServices] = useState<Service[]>([]);
+  const [demoAppointments, setDemoAppointments] = useState<Appointment[]>([]);
   // Âmbito de visualização do admin: null = toda a instância (os clientes
   // nunca têm âmbito - os dados deles são sempre só os seus, via RLS)
   const [scopeUserId, setScopeUserId] = useState<string | null>(null);
   const { profiles } = useProfiles({ enabled: isAdmin && !demoMode });
   const currencySymbol = language === 'pt' ? '€' : '$';
 
-  // Initialize demo services
+  // Initialize demo services and appointments
   useEffect(() => {
     setDemoServices(generateDemoServices());
+    setDemoAppointments(generateDemoAppointments());
   }, []);
 
   // Use demo data when in demo mode (o âmbito é reposto ao ativar o demo)
   const displayClients = applyScope(demoMode ? demoClients : clients, scopeUserId);
   const displayServices = applyScope(demoMode ? demoServices : services, scopeUserId);
+  const displayAppointments = applyScope(demoMode ? demoAppointments : appointments, scopeUserId);
   const displayLoading = demoMode ? false : (servicesLoading || clientsLoading);
 
   // O seletor de âmbito só faz sentido para admins com mais do que uma conta
@@ -79,6 +87,16 @@ function AppContent() {
     fetchServices(undefined, start, end);
   }, [user, demoMode, activePage, selectedDate, fetchServices]);
 
+  // Compromissos: só são precisos na página Agenda (mês selecionado)
+  useEffect(() => {
+    if (!user || demoMode || activePage !== 'appointments') return;
+
+    const start = format(startOfMonth(selectedDate), 'yyyy-MM-dd');
+    const end = format(endOfMonth(selectedDate), 'yyyy-MM-dd');
+
+    fetchAppointments(undefined, start, end);
+  }, [user, demoMode, activePage, selectedDate, fetchAppointments]);
+
   const handleEditService = (service: Service) => {
     setEditingService(service);
     setIsServiceModalOpen(true);
@@ -88,6 +106,25 @@ function AppContent() {
     setIsServiceModalOpen(false);
     setEditingService(undefined);
   };
+
+  const handleEditAppointment = (appointment: Appointment) => {
+    setEditingAppointment(appointment);
+    setIsAppointmentModalOpen(true);
+  };
+
+  const handleCloseAppointmentModal = () => {
+    setIsAppointmentModalOpen(false);
+    setEditingAppointment(undefined);
+  };
+
+  const handleOpenNewAppointment = () => {
+    setEditingAppointment(undefined);
+    setIsAppointmentModalOpen(true);
+  };
+
+  // Quem pode agendar: o admin (em qualquer cliente) e a conta de um cliente
+  // associado (nos compromissos dela). Em modo demo ninguém escreve.
+  const canManageAppointments = !demoMode && (isAdmin || displayClients.some(c => c.user_id === user?.id));
 
   const handleOpenNewClient = () => {
     setEditingClient(undefined);
@@ -279,6 +316,21 @@ function AppContent() {
             >
               {t('nav.charts')}
             </button>
+            <button
+              onClick={() => setActivePage('appointments')}
+              style={{
+                flex: 1,
+                padding: '10px 0',
+                borderRadius: '999px',
+                border: '1px solid #E5E7EB',
+                background: activePage === 'appointments' ? 'var(--text-main)' : 'var(--white)',
+                color: activePage === 'appointments' ? 'white' : 'var(--text-main)',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              {t('nav.appointments')}
+            </button>
             {isAdmin && !demoMode && (
             <button
               onClick={() => setActivePage('users')}
@@ -319,6 +371,13 @@ function AppContent() {
             >
               <BarChart3 size={24} />
               <span>{t('nav.charts')}</span>
+            </button>
+            <button
+              className={`bottom-nav-item ${activePage === 'appointments' ? 'active' : ''}`}
+              onClick={() => setActivePage('appointments')}
+            >
+              <CalendarClock size={24} />
+              <span>{t('nav.appointments')}</span>
             </button>
             {isAdmin && !demoMode && (
             <button
@@ -499,6 +558,24 @@ function AppContent() {
         </div>
       )}
 
+      {activePage === 'appointments' && (
+        <div style={{ marginBottom: '24px' }}>
+          {/* Em modo demo não há query - os dados são gerados localmente */}
+          {!demoMode && appointmentsLoading ? (
+            <DashboardSkeleton />
+          ) : (
+            <Appointments
+              appointments={displayAppointments}
+              clients={displayClients}
+              onAdd={canManageAppointments ? handleOpenNewAppointment : undefined}
+              onEdit={canManageAppointments ? handleEditAppointment : undefined}
+              onDelete={canManageAppointments ? ((appointment) => deleteAppointment(appointment.id)) : undefined}
+              onStatusChange={isAdmin && !demoMode ? ((appointment, status: AppointmentStatus) => updateAppointment(appointment.id, { status })) : undefined}
+            />
+          )}
+        </div>
+      )}
+
       {activePage === 'users' && isAdmin && !demoMode && (
         <UsersAdmin />
       )}
@@ -525,6 +602,31 @@ function AppContent() {
             }
           }}
           onClose={handleCloseServiceModal}
+        />
+      </Modal>
+
+      <Modal
+        isOpen={isAppointmentModalOpen}
+        onClose={handleCloseAppointmentModal}
+        title={editingAppointment ? t('modal.appointment.editTitle') : t('modal.appointment.newTitle')}
+      >
+        <AppointmentForm
+          clients={displayClients}
+          initialData={editingAppointment}
+          isAdmin={isAdmin && !demoMode}
+          onSave={async (a) => {
+            // O compromisso pertence à conta dona do cliente escolhido - assim
+            // o cliente associado vê logo o compromisso como seu
+            const owner = clientOwner(displayClients, a.client_id) ?? scopeUserId ?? undefined;
+            const result = editingAppointment
+              ? await updateAppointment(editingAppointment.id, a)
+              : await addAppointment(a, owner);
+
+            if (!result.success) {
+              throw new Error(result.error);
+            }
+          }}
+          onClose={handleCloseAppointmentModal}
         />
       </Modal>
 

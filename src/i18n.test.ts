@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { translations } from './i18n';
-import { clientSchema, serviceSchema } from './lib/validation';
+import { appointmentSchema, clientSchema, serviceSchema } from './lib/validation';
 
 const en = Object.keys(translations.en);
 const pt = Object.keys(translations.pt);
@@ -43,6 +43,13 @@ describe('i18n - cobertura das validações', () => {
         'service.rate.min',
         'service.rate.max',
         'service.total',
+        'appointment.date',
+        'appointment.time',
+        'appointment.title.min',
+        'appointment.title.max',
+        'appointment.notes.max',
+        'appointment.client',
+        'appointment.status',
     ];
 
     it('todos os códigos de validação têm chave em EN e PT', () => {
@@ -63,10 +70,19 @@ describe('i18n - cobertura das validações', () => {
 
         const badClient = clientSchema.safeParse({ name: 'x', color: 'nope' });
         const badService = serviceSchema.safeParse({ date: 'x', client_id: 'y', time_worked: 0, hourly_rate: -1, total: -1 });
+        const badAppointment = appointmentSchema.safeParse({
+            date: 'x',
+            time: 'x',
+            title: '',
+            notes: 'x'.repeat(501),
+            status: 'nope',
+            client_id: 'y',
+        });
 
         const messages = [
             ...(badClient.success ? [] : collect(badClient.error.issues)),
             ...(badService.success ? [] : collect(badService.error.issues)),
+            ...(badAppointment.success ? [] : collect(badAppointment.error.issues)),
         ];
 
         expect(messages.length).toBeGreaterThan(0);

@@ -48,6 +48,13 @@ Built with modern web technologies and a focus on user experience, Domestik help
 - **Filter & Search**: Filter services by date range, client, or value
 - **Export Reports**: CSV for Excel/Sheets and print-ready PDF (A4), respecting the active filters
 
+### 📅 Appointments (Scheduling)
+- **Admin schedules for anyone**: date, time (optional), subject, notes and status for any client
+- **Clients schedule their own**: an account associated with a client can create, edit and cancel its own appointments
+- **Strict visibility**: the admin sees every appointment of the instance, each account sees only its own - enforced by database RLS, not by the frontend
+- **Confirmation workflow**: requests start as *Pending*; only an admin can confirm or cancel them (a trigger blocks self-confirmation)
+- **Day-by-day agenda**: appointments grouped by day with client and status filters
+
 ### 🎨 User Experience
 - **Multi-language Support**: Full support for English and Portuguese (PT/EN toggle)
 - **Responsive Design**: Optimized for desktop and mobile devices
@@ -97,9 +104,10 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 Open your Supabase project → **SQL Editor** and run:
 - `supabase_schema.sql` for a brand-new project
 - `supabase_migration_roles.sql` if the project already has data (adds the admin/viewer roles)
+- `supabase_migration_appointments.sql` if the project already exists and does not have the appointments feature yet
 
-Both scripts are idempotent - re-run them after updating the app to pick up
-the latest roles and RLS policies.
+All scripts are idempotent - re-run them after updating the app to pick up
+the latest features, roles and RLS policies.
 
 5. **Run the development server**
 ```bash
@@ -124,13 +132,14 @@ python3 scripts/check_sql.py  # valida a sintaxe dos .sql (requer: pip install p
 1. Create an account or log in
 2. Add your first client in the Clients section
 3. Start logging services in the Overview page
-4. View your analytics in the Charts section
+4. Schedule upcoming appointments in the Appointments page
+5. View your analytics in the Charts section
 
 ### Roles
 This is a self-hosted, single-instance app: whoever installs it (the first account to sign up) is the **admin** who runs the business, and everyone else who registers is a regular account.
 
-- **Admin** – full access: sees and edits every client, service and account in the instance, registers data on behalf of any user and promotes/demotes accounts from the **Users** page
-- **Viewer / regular account** – read-only: can browse (and, once implemented, book) their own data, but every write is rejected at the database level (RLS)
+- **Admin** – full access: sees and edits every client, service, appointment and account in the instance, registers data on behalf of any user and promotes/demotes accounts from the **Users** page
+- **Viewer / regular account** – read-only for services and clients: can browse its own data and, once associated with a client, schedule its own appointments; every other write is rejected at the database level (RLS)
 
 The first account created in a fresh database becomes admin automatically. Promote other accounts from the **Users** page (admin only).
 
@@ -153,10 +162,28 @@ returns to your account. The operation runs as a single atomic database
 function (`link_client_account`), so a client is never left half-linked, and
 one account can only ever be linked to one client.
 
+### Appointments
+
+Open the **Appointments** page to schedule upcoming work:
+
+1. **As admin**, click **New Appointment** and pick the client, date, time,
+   subject and notes - the appointment is created on the account of that
+   client (when it has one), so the client sees it straight away
+2. **As a client account** (associated with a client), click **New
+   Appointment** to request one for yourself - it is created as *Pending*
+3. The admin confirms or cancels from the status selector on each card;
+   only admins can move an appointment to *Confirmed* (enforced by a
+   database trigger, so it cannot be bypassed from the browser)
+
+Visibility is enforced by RLS: the admin sees every appointment of the
+instance, each account sees only its own. Clients are never able to read
+another account's appointments, even by querying the API directly.
+
 ### Navigation
 - **Overview**: Dashboard with current month statistics and service history
 - **Clients**: Manage your client list and view individual client performance
 - **Charts**: Visual analytics showing earnings trends and comparisons
+- **Appointments**: Agenda of upcoming appointments (admins see the whole instance, each account sees only its own)
 - **Users**: Admin-only page to approve or revoke admin access (admins only)
 
 ### Demo Mode
@@ -206,6 +233,7 @@ We welcome contributions! Please feel free to submit a Pull Request.
 ## Roadmap
 
 - [x] Export data to PDF/Excel (CSV spreadsheet + print-to-PDF with A4 layout)
+- [x] Appointment scheduling (admin and clients, isolated by RLS)
 - [ ] Recurring service scheduling
 - [ ] Invoice generation
 - [ ] Multi-currency support

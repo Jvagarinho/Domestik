@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import type { Client, Service } from '../types';
+import type { Appointment, Client, Service } from '../types';
 import { useAuth } from './useAuth';
-import { validateClient, validateService } from '../lib/validation';
+import { validateAppointment, validateClient, validateService } from '../lib/validation';
 import { useToast } from './useToast';
 import { useI18n, translateValidation } from '../i18n';
 
@@ -443,4 +443,208 @@ export function useServices(): UseServicesReturn {
     }, [user]);
 
     return { services, loading, error, fetchServices, refreshServices, addService, updateService, deleteService, isOwner };
+}
+
+export interface AppointmentQuery {
+    clientId?: string;
+    startDate?: string;
+    endDate?: string;
+}
+
+export interface UseAppointmentsReturn {
+    appointments: Appointment[];
+    loading: boolean;
+    error: string | null;
+    fetchAppointments: (clientId?: string, startDate?: string, endDate?: string) => Promise<void>;
+    refreshAppointments: () => Promise<void>;
+    addAppointment: (appointment: Omit<Appointment, 'id' | 'created_at'>, ownerId?: string) => Promise<{ success: boolean; error?: string }>;
+    updateAppointment: (id: string, updates: Partial<Appointment>) => Promise<{ success: boolean; error?: string }>;
+    deleteAppointment: (id: string) => Promise<{ success: boolean; error?: string }>;
+    isOwner: (appointmentId: string) => boolean;
+}
+
+export function useAppointments(): UseAppointmentsReturn {
+    const [appointments, setAppointments] = useState<Appointment[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const { user } = useAuth();
+    const { error: showError } = useToast();
+    const { t } = useI18n();
+
+    // Últimos filtros aplicados - permite refrescar exatamente a mesma consulta
+    const lastQuery = useRef<AppointmentQuery | null>(null);
+
+    const isOwner = useCallback(
+        (appointmentId: string): boolean => appointments.some(a => a.id === appointmentId),
+        [appointments]
+    );
+
+    const load = useCallback(async (query: AppointmentQuery, silent = false) => {
+        if (!user) {
+            setAppointments([]);
+            setLoading(false);
+            return;
+        }
+
+        lastQuery.current = query;
+        if (!silent) {
+            setLoading(true);
+            setError(null);
+        }
+        try {
+            let q = supabase
+                .from('domestik_appointments')
+                .select('*, client:domestik_clients(*)')
+                // Sem filtro por user_id: o isolamento é da RLS (o admin vê
+                // todos os compromissos, cada conta vê só os seus). Ordem
+                // ascendente - os próximos compromissos aparecem primeiro.
+                .order('date', { ascending: true })
+                .order('time', { ascending: true });
+
+            if (query.clientId) q = q.eq('client_id', query.clientId);
+            if (query.startDate) q = q.gte('date', query.startDate);
+            if (query.endDate) q = q.lte('date', query.endDate);
+
+            const { data, error: fetchError } = await q;
+
+            if (fetchError) {
+                console.error('Error fetching appointments:', fetchError);
+                throw new Error('Failed to fetch appointments');
+            }
+
+            if (data) setAppointments(data as Appointment[]);
+        } catch (err) {
+            const errorMsg = err instanceof Error ? err.message : 'Failed to fetch appointments';
+            setError(errorMsg);
+            showError(errorMsg);
+        } finally {
+            if (!silent) setLoading(false);
+        }
+    }, [user, showError]);
+
+    const fetchAppointments = useCallback(
+        (clientId?: string, startDate?: string, endDate?: string) =>
+            load({ clientId, startDate, endDate }),
+        [load]
+    );
+
+    // Repete a última consulta (silenciosamente) - usado após criar/editar/apagar
+    const refreshAppointments = useCallback(() => {
+        return lastQuery.current ? load(lastQuery.current, true) : Promise.resolve();
+    }, [load]);
+
+    // ownerId: o admin regista o compromisso como sendo da conta dona do
+    // cliente escolhido (assim o cliente associado vê o compromisso como seu).
+    const addAppointment = useCallback(async (appointment: Omit<Appointment, 'id' | 'created_at'>, ownerId?: string): Promise<{ success: boolean; error?: string }> => {
+        if (!user) {
+            return { success: false, error: 'User not authenticated' };
+        }
+
+        const validation = validateAppointment(appointment);
+        if (!validation.success) {
+            return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
+        }
+
+        try {
+            const { error: insertError } = await supabase
+                .from('domestik_appointments')
+                .insert([{
+                    ...validation.data,
+                    user_id: ownerId ?? user.id
+                }]);
+
+            if (insertError) {
+                console.error('Error adding appointment:', insertError);
+                throw new Error('Failed to add appointment');
+            }
+
+            await refreshAppointments();
+            return { success: true };
+        } catch (err) {
+            const errorMsg = err instanceof Error ? err.message : 'Failed to add appointment';
+            return { success: false, error: errorMsg };
+        }
+    }, [user, refreshAppointments, t]);
+
+    const updateAppointment = useCallback(async (id: string, updates: Partial<Appointment>): Promise<{ success: boolean; error?: string }> => {
+        if (!user) {
+            return { success: false, error: 'User not authenticated' };
+        }
+
+        if (!isOwner(id)) {
+            console.error('Security: Attempted to update appointment not owned by user');
+            return { success: false, error: 'Appointment not found or access denied' };
+        }
+
+        const current = appointments.find(a => a.id === id);
+        const validation = validateAppointment({
+            date: updates.date ?? current?.date ?? '',
+            time: updates.time !== undefined ? updates.time : (current?.time ?? null),
+            title: updates.title ?? current?.title ?? '',
+            notes: updates.notes !== undefined ? updates.notes : (current?.notes ?? null),
+            status: updates.status ?? current?.status ?? 'pending',
+            client_id: updates.client_id ?? current?.client_id ?? '',
+        });
+        if (!validation.success) {
+            return { success: false, error: validation.errors.map(code => translateValidation(code, t)).join(', ') };
+        }
+
+        try {
+            const { error: updateError } = await supabase
+                .from('domestik_appointments')
+                .update(updates)
+                .eq('id', id); // Sem filtro por user_id: a RLS do banco decide
+
+            if (updateError) {
+                console.error('Error updating appointment:', updateError);
+                throw new Error('Failed to update appointment');
+            }
+
+            await refreshAppointments();
+            return { success: true };
+        } catch (err) {
+            const errorMsg = err instanceof Error ? err.message : 'Failed to update appointment';
+            return { success: false, error: errorMsg };
+        }
+    }, [user, isOwner, appointments, refreshAppointments, t]);
+
+    const deleteAppointment = useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
+        if (!user) {
+            return { success: false, error: 'User not authenticated' };
+        }
+
+        if (!isOwner(id)) {
+            console.error('Security: Attempted to delete appointment not owned by user');
+            return { success: false, error: 'Appointment not found or access denied' };
+        }
+
+        try {
+            const { error: deleteError } = await supabase
+                .from('domestik_appointments')
+                .delete()
+                .eq('id', id); // Sem filtro por user_id: a RLS do banco decide
+
+            if (deleteError) {
+                console.error('Error deleting appointment:', deleteError);
+                throw new Error('Failed to delete appointment');
+            }
+
+            await refreshAppointments();
+            return { success: true };
+        } catch (err) {
+            const errorMsg = err instanceof Error ? err.message : 'Failed to delete appointment';
+            return { success: false, error: errorMsg };
+        }
+    }, [user, isOwner, refreshAppointments]);
+
+    useEffect(() => {
+        if (!user) {
+            setAppointments([]);
+            setLoading(false);
+            lastQuery.current = null;
+        }
+        // O carregamento inicial e por período é controlado pelo App.tsx
+    }, [user]);
+
+    return { appointments, loading, error, fetchAppointments, refreshAppointments, addAppointment, updateAppointment, deleteAppointment, isOwner };
 }

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { useServices, useClients } from './useData';
+import { useServices, useClients, useAppointments } from './useData';
 import { I18nProvider, translations } from '../i18n';
-import type { Client, Service } from '../types';
+import type { Appointment, Client, Service } from '../types';
 
 // ------------------------------------------------------------------
 // Supabase falso: cadeia de consultas que regista cada chamada
@@ -106,6 +106,7 @@ beforeEach(() => {
     for (const key of Object.keys(mockResults)) delete mockResults[key];
     mockResults['domestik_services'] = { data: [], error: null };
     mockResults['domestik_clients'] = { data: [], error: null };
+    mockResults['domestik_appointments'] = { data: [], error: null };
     mockResults['rpc'] = { data: null, error: null };
     window.localStorage.setItem('domestik_lang', 'en');
 });
@@ -345,5 +346,146 @@ describe('useClients - associação de conta (link_client_account)', () => {
 
         expect(outcome?.success).toBe(false);
         expect(outcome?.error).toBe(translations.en['link.errorGeneric']);
+    });
+});
+
+describe('useAppointments - isolamento de dados', () => {
+    const appointment: Appointment = {
+        id: 'apt-1',
+        date: '2026-12-15',
+        time: '09:30',
+        title: 'Limpeza semanal',
+        notes: null,
+        status: 'pending',
+        client_id: 'client-1',
+    };
+
+    const validAppointment = {
+        date: '2026-12-15',
+        time: '09:30',
+        title: 'Limpeza semanal',
+        notes: null,
+        status: 'pending' as const,
+        client_id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+    };
+
+    const aptCalls = (method: string) => callsTo(method, 'domestik_appointments');
+
+    it('carrega o período pedido sem filtrar por user_id (o isolamento é da RLS)', async () => {
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        await act(async () => {
+            await result.current.fetchAppointments(undefined, '2026-12-01', '2026-12-31');
+        });
+
+        expect(aptCalls('eq').some((call) => call.args[0] === 'user_id')).toBe(false);
+        expect(aptCalls('gte')).toContainEqual({
+            table: 'domestik_appointments',
+            method: 'gte',
+            args: ['date', '2026-12-01'],
+        });
+        expect(aptCalls('lte')).toContainEqual({
+            table: 'domestik_appointments',
+            method: 'lte',
+            args: ['date', '2026-12-31'],
+        });
+        // Ordem ascendente: os próximos compromissos aparecem primeiro
+        const orders = aptCalls('order');
+        expect(orders[0].args).toEqual(['date', { ascending: true }]);
+        expect(orders[1].args).toEqual(['time', { ascending: true }]);
+    });
+
+    it('rejeita compromisso inválido sem tocar na base de dados', async () => {
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.addAppointment({
+                ...validAppointment,
+                date: '15/12/2026',
+                title: 'A',
+            });
+        });
+
+        expect(outcome?.success).toBe(false);
+        expect(outcome?.error).toBeTruthy();
+        expect(aptCalls('insert')).toHaveLength(0);
+    });
+
+    it('insere com o user_id do utilizador e refresca a lista', async () => {
+        mockResults['domestik_appointments'] = { data: [appointment], error: null };
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        await act(async () => {
+            await result.current.fetchAppointments();
+        });
+        const selectsAfterFetch = aptCalls('select').length;
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.addAppointment(validAppointment);
+        });
+
+        expect(outcome?.success).toBe(true);
+        const payload = aptCalls('insert')[0].args[0] as Array<Record<string, unknown>>;
+        expect(payload[0].user_id).toBe('user-123');
+        // Refresco silencioso com a mesma consulta
+        expect(aptCalls('select').length).toBe(selectsAfterFetch + 1);
+    });
+
+    it('aceita um ownerId: o admin agenda como sendo do utilizador com o âmbito ativo', async () => {
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.addAppointment(validAppointment, 'user-do-ambio');
+        });
+
+        expect(outcome?.success).toBe(true);
+        const payload = aptCalls('insert')[0].args[0] as Array<Record<string, unknown>>;
+        expect(payload[0].user_id).toBe('user-do-ambio');
+    });
+
+    it('recusa editar ou apagar um compromisso que não está carregado', async () => {
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        let updateOutcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            updateOutcome = await result.current.updateAppointment('foreign-id', { status: 'confirmed' });
+        });
+
+        let deleteOutcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            deleteOutcome = await result.current.deleteAppointment('foreign-id');
+        });
+
+        expect(updateOutcome?.success).toBe(false);
+        expect(deleteOutcome?.success).toBe(false);
+        expect(aptCalls('update')).toHaveLength(0);
+        expect(aptCalls('delete')).toHaveLength(0);
+    });
+
+    it('apaga compromissos carregados e refresca a lista (a RLS decide o alcance)', async () => {
+        mockResults['domestik_appointments'] = { data: [appointment], error: null };
+        const { result } = renderHook(() => useAppointments(), { wrapper });
+
+        await act(async () => {
+            await result.current.fetchAppointments();
+        });
+        expect(result.current.appointments).toHaveLength(1);
+
+        let outcome: { success: boolean; error?: string } | undefined;
+        await act(async () => {
+            outcome = await result.current.deleteAppointment(appointment.id);
+        });
+
+        expect(outcome?.success).toBe(true);
+        expect(aptCalls('delete')).toHaveLength(1);
+        expect(aptCalls('eq')).toContainEqual({
+            table: 'domestik_appointments',
+            method: 'eq',
+            args: ['id', appointment.id],
+        });
+        expect(aptCalls('eq').some((call) => call.args[0] === 'user_id')).toBe(false);
     });
 });

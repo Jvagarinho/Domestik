@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateClient, validateService } from './validation';
+import { validateAppointment, validateClient, validateService } from './validation';
 
 const validClient = { name: 'Maria Silva', color: '#10B981' };
 
@@ -9,6 +9,15 @@ const validService = {
     time_worked: 4.5,
     hourly_rate: 25,
     total: 112.5,
+};
+
+const validAppointment = {
+    date: '2026-12-15',
+    time: '09:30',
+    title: 'Limpeza semanal',
+    notes: 'Chave reservada sob o tapete',
+    status: 'pending',
+    client_id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
 };
 
 describe('validateClient', () => {
@@ -105,5 +114,77 @@ describe('validateService', () => {
         });
         expect(result.success).toBe(false);
         if (!result.success) expect(result.errors.length).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('validateAppointment', () => {
+    it('aceita um compromisso válido', () => {
+        const result = validateAppointment(validAppointment);
+        expect(result.success).toBe(true);
+        if (result.success) expect(result.data.title).toBe('Limpeza semanal');
+    });
+
+    it('aplica o estado pendente por omissão', () => {
+        const withoutStatus = {
+            date: validAppointment.date,
+            time: validAppointment.time,
+            title: validAppointment.title,
+            notes: validAppointment.notes,
+            client_id: validAppointment.client_id,
+        };
+        const result = validateAppointment(withoutStatus);
+        expect(result.success).toBe(true);
+        if (result.success) expect(result.data.status).toBe('pending');
+    });
+
+    it('aceita hora e observações vazias (opcionais)', () => {
+        const result = validateAppointment({ ...validAppointment, time: null, notes: null });
+        expect(result.success).toBe(true);
+        if (result.success) {
+            expect(result.data.time).toBeNull();
+            expect(result.data.notes).toBeNull();
+        }
+    });
+
+    it('rejeita data fora do formato AAAA-MM-DD com appointment.date', () => {
+        const result = validateAppointment({ ...validAppointment, date: '15/12/2026' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.date');
+    });
+
+    it('rejeita hora fora do formato HH:MM com appointment.time', () => {
+        const result = validateAppointment({ ...validAppointment, time: '9h30' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.time');
+    });
+
+    it('rejeita título curto com appointment.title.min', () => {
+        const result = validateAppointment({ ...validAppointment, title: 'A' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.title.min');
+    });
+
+    it('rejeita título longo com appointment.title.max', () => {
+        const result = validateAppointment({ ...validAppointment, title: 'x'.repeat(121) });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.title.max');
+    });
+
+    it('rejeita observações longas com appointment.notes.max', () => {
+        const result = validateAppointment({ ...validAppointment, notes: 'x'.repeat(501) });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.notes.max');
+    });
+
+    it('rejeita client_id que não seja UUID com appointment.client', () => {
+        const result = validateAppointment({ ...validAppointment, client_id: 'abc' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.client');
+    });
+
+    it('rejeita estado desconhecido com appointment.status', () => {
+        const result = validateAppointment({ ...validAppointment, status: 'done' });
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.errors).toContain('appointment.status');
     });
 });
