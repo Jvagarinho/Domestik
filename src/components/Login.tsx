@@ -333,6 +333,15 @@ export function Login() {
                     )}
                 </div>
             </div>
+
+            <p style={{
+                marginTop: '24px',
+                color: 'var(--text-muted)',
+                fontSize: '0.8rem',
+                textAlign: 'center',
+            }}>
+                © {new Date().getFullYear()} IterioTech by Jorge Vagarinho. All rights reserved.
+            </p>
         </div>
     );
 }
