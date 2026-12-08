@@ -47,31 +47,17 @@ function AppContent() {
   const displayServices = demoMode ? demoServices : services;
   const displayLoading = demoMode ? false : (servicesLoading || clientsLoading);
 
+  // Um único efeito controla o carregamento: o período depende da página
+  // ativa (mês na visão geral, ano nos gráficos) e da data selecionada.
   useEffect(() => {
-    if (user) {
-      const start = format(startOfMonth(selectedDate), 'yyyy-MM-dd');
-      const end = format(endOfMonth(selectedDate), 'yyyy-MM-dd');
-      fetchServices(undefined, start, end);
-    }
-  }, [user, selectedDate]);
+    if (!user || demoMode) return;
 
-  // Fetch yearly services for charts
-  useEffect(() => {
-    if (user && activePage === 'charts') {
-      const yearStart = format(startOfYear(selectedDate), 'yyyy-MM-dd');
-      const yearEnd = format(endOfYear(selectedDate), 'yyyy-MM-dd');
-      fetchServices(undefined, yearStart, yearEnd);
-    }
-  }, [user, activePage, selectedDate]);
+    const isCharts = activePage === 'charts';
+    const start = format(isCharts ? startOfYear(selectedDate) : startOfMonth(selectedDate), 'yyyy-MM-dd');
+    const end = format(isCharts ? endOfYear(selectedDate) : endOfMonth(selectedDate), 'yyyy-MM-dd');
 
-  // Refetch monthly services when returning to dashboard
-  useEffect(() => {
-    if (user && activePage === 'dashboard' && !demoMode) {
-      const start = format(startOfMonth(selectedDate), 'yyyy-MM-dd');
-      const end = format(endOfMonth(selectedDate), 'yyyy-MM-dd');
-      fetchServices(undefined, start, end);
-    }
-  }, [user, activePage, demoMode]);
+    fetchServices(undefined, start, end);
+  }, [user, demoMode, activePage, selectedDate, fetchServices]);
 
   const handleEditService = (service: Service) => {
     setEditingService(service);
@@ -81,17 +67,6 @@ function AppContent() {
   const handleCloseServiceModal = () => {
     setIsServiceModalOpen(false);
     setEditingService(undefined);
-  };
-
-  const handleDeleteService = async (id: string) => {
-    const result = await deleteService(id);
-    if (result.success) {
-      // Refetch services to ensure filters are applied correctly
-      const start = format(startOfMonth(selectedDate), 'yyyy-MM-dd');
-      const end = format(endOfMonth(selectedDate), 'yyyy-MM-dd');
-      await fetchServices(undefined, start, end);
-    }
-    return result;
   };
 
   const handleOpenNewClient = () => {
@@ -337,7 +312,7 @@ function AppContent() {
           <ServiceHistory
             services={displayServices}
             clients={displayClients}
-            onDelete={handleDeleteService}
+            onDelete={deleteService}
             onEdit={handleEditService}
             onAdd={isAdmin && !demoMode ? () => setIsServiceModalOpen(true) : undefined}
             selectedDate={selectedDate}
@@ -437,7 +412,7 @@ function AppContent() {
 
       {activePage === 'charts' && (
         <div style={{ marginBottom: '24px' }}>
-          {displayLoading ? <DashboardSkeleton /> : <DashboardAdvanced services={displayServices} />}
+          {displayLoading ? <DashboardSkeleton /> : <DashboardAdvanced services={displayServices} year={selectedDate.getFullYear()} />}
         </div>
       )}
 
@@ -451,21 +426,14 @@ function AppContent() {
           clients={clients}
           initialData={editingService}
           onSave={async (s) => {
-            if (editingService) {
-              const result = await updateService(editingService.id, s);
-              if (!result.success) {
-                throw new Error(result.error);
-              }
-            } else {
-              const result = await addService(s);
-              if (!result.success) {
-                throw new Error(result.error);
-              }
+            // O hook refresca a lista com os filtros ativos após gravar
+            const result = editingService
+              ? await updateService(editingService.id, s)
+              : await addService(s);
+
+            if (!result.success) {
+              throw new Error(result.error);
             }
-            // Refetch services to ensure we only show services for the selected month
-            const start = format(startOfMonth(selectedDate), 'yyyy-MM-dd');
-            const end = format(endOfMonth(selectedDate), 'yyyy-MM-dd');
-            await fetchServices(undefined, start, end);
           }}
           onClose={handleCloseServiceModal}
         />

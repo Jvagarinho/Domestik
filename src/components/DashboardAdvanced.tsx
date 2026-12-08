@@ -6,6 +6,8 @@ import type { Service } from '../types';
 
 interface DashboardAdvancedProps {
   services: Service[];
+  /** Ano a representar - derivado da data selecionada no seletor de mês */
+  year: number;
 }
 
 function aggregateByMonth(services: Service[], year: number): number[] {
@@ -116,14 +118,14 @@ function MoMChart({ data, labels, height = 200, yAxisLabel }: { data: number[]; 
   );
 }
 
-export function DashboardAdvanced({ services }: DashboardAdvancedProps) {
+export function DashboardAdvanced({ services, year }: DashboardAdvancedProps) {
   const { language } = useI18n();
   const currentYear = new Date().getFullYear();
-  const prevYear = currentYear - 1;
-  const currTotals = useMemo(() => aggregateByMonth(services, currentYear), [services, currentYear]);
+  const prevYear = year - 1;
+  const currTotals = useMemo(() => aggregateByMonth(services, year), [services, year]);
   const prevTotals = useMemo(() => aggregateByMonth(services, prevYear), [services, prevYear]);
   const monthLabels = Array.from({ length: 12 }).map((_, i) => {
-    const d = new Date(currentYear, i, 1);
+    const d = new Date(year, i, 1);
     const locale = language === 'pt' ? ptBR : undefined;
     const raw = format(d, 'MMMM', { locale });
     return raw.charAt(0).toUpperCase() + raw.slice(1);
@@ -132,14 +134,20 @@ export function DashboardAdvanced({ services }: DashboardAdvancedProps) {
   // Calculate MoM delta, but only for months that have passed or have data
   const now = new Date();
   const currentMonthIndex = now.getMonth();
+  // Só suprime meses futuros quando o ano representado é o ano corrente
+  const isCurrentYear = year === currentYear;
   const momDelta = currTotals.map((v, i) => {
     if (i === 0) return 0;
     // Only show delta if current month has data or has passed
-    if (i > currentMonthIndex && currTotals[i] === 0) return 0;
+    if (isCurrentYear && i > currentMonthIndex && currTotals[i] === 0) return 0;
     return v - currTotals[i - 1];
   });
-  const thisYearLabel = language === 'pt' ? 'Este Ano' : 'This Year';
-  const prevYearLabel = language === 'pt' ? 'Ano Passado' : 'Last Year';
+  const thisYearLabel = isCurrentYear
+    ? (language === 'pt' ? 'Este Ano' : 'This Year')
+    : String(year);
+  const prevYearLabel = isCurrentYear
+    ? (language === 'pt' ? 'Ano Passado' : 'Last Year')
+    : String(prevYear);
   const momLabel = language === 'pt' ? 'Variação Mensal (MoM)' : 'Month-over-Month Change';
   const yAxisLabel = language === 'pt' ? 'Ganhos (€)' : 'Earnings ($)';
   const yAxisMoMLabel = language === 'pt' ? 'Variação (€)' : 'Change ($)';

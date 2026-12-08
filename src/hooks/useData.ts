@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Client, Service } from '../types';
 import { useAuth } from './useAuth';
@@ -24,11 +24,12 @@ export function useClients(): UseClientsReturn {
     const { error: showError } = useToast();
 
     // Verificar se o cliente pertence ao utilizador atual
-    const isOwner = (clientId: string): boolean => {
-        return clients.some(c => c.id === clientId);
-    };
+    const isOwner = useCallback(
+        (clientId: string): boolean => clients.some(c => c.id === clientId),
+        [clients]
+    );
 
-    const fetchClients = async () => {
+    const fetchClients = useCallback(async () => {
         if (!user) {
             setClients([]);
             setLoading(false);
@@ -50,7 +51,7 @@ export function useClients(): UseClientsReturn {
                 console.error('Error fetching clients:', fetchError);
                 throw new Error('Failed to fetch clients');
             }
-            
+
             if (data) setClients(data as Client[]);
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to fetch clients';
@@ -59,9 +60,9 @@ export function useClients(): UseClientsReturn {
         } finally {
             setLoading(false);
         }
-    };
+    }, [user, showError]);
 
-    const addClient = async (name: string, color: string): Promise<{ success: boolean; error?: string }> => {
+    const addClient = useCallback(async (name: string, color: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -86,7 +87,7 @@ export function useClients(): UseClientsReturn {
                 console.error('Error adding client:', insertError);
                 throw new Error('Failed to add client');
             }
-            
+
             if (data) {
                 setClients(prev => [...prev, data[0] as Client].sort((a, b) => a.name.localeCompare(b.name)));
             }
@@ -95,9 +96,9 @@ export function useClients(): UseClientsReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to add client';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user]);
 
-    const updateClient = async (id: string, updates: Partial<Client>): Promise<{ success: boolean; error?: string }> => {
+    const updateClient = useCallback(async (id: string, updates: Partial<Client>): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -143,9 +144,9 @@ export function useClients(): UseClientsReturn {
             const errorMsg = err instanceof Error ? err.message : 'Failed to update client';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user, isOwner, clients]);
 
-    const archiveClient = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    const archiveClient = useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -167,14 +168,14 @@ export function useClients(): UseClientsReturn {
                 console.error('Error archiving client:', archiveError);
                 throw new Error('Failed to archive client');
             }
-            
+
             setClients(prev => prev.filter(c => c.id !== id));
             return { success: true };
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to archive client';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user, isOwner]);
 
     useEffect(() => {
         if (user) {
@@ -183,9 +184,15 @@ export function useClients(): UseClientsReturn {
             setClients([]);
             setLoading(false);
         }
-    }, [user]);
+    }, [user, fetchClients]);
 
     return { clients, loading, error, fetchClients, addClient, updateClient, archiveClient, isOwner };
+}
+
+export interface ServiceQuery {
+    clientId?: string;
+    startDate?: string;
+    endDate?: string;
 }
 
 export interface UseServicesReturn {
@@ -193,6 +200,7 @@ export interface UseServicesReturn {
     loading: boolean;
     error: string | null;
     fetchServices: (clientId?: string, startDate?: string, endDate?: string) => Promise<void>;
+    refreshServices: () => Promise<void>;
     addService: (service: Omit<Service, 'id' | 'created_at'>) => Promise<{ success: boolean; error?: string }>;
     updateService: (id: string, updates: Partial<Service>) => Promise<{ success: boolean; error?: string }>;
     deleteService: (id: string) => Promise<{ success: boolean; error?: string }>;
@@ -206,49 +214,68 @@ export function useServices(): UseServicesReturn {
     const { user } = useAuth();
     const { error: showError } = useToast();
 
-    // Verificar se o serviço pertence ao utilizador atual
-    const isOwner = (serviceId: string): boolean => {
-        return services.some(s => s.id === serviceId);
-    };
+    // Últimos filtros aplicados - permite às mutações refrescar exatamente
+    // a mesma consulta (mesmo período/página) sem o componente pai o repetir
+    const lastQuery = useRef<ServiceQuery | null>(null);
 
-    const fetchServices = async (clientId?: string, startDate?: string, endDate?: string) => {
+    // Verificar se o serviço pertence ao utilizador atual
+    const isOwner = useCallback(
+        (serviceId: string): boolean => services.some(s => s.id === serviceId),
+        [services]
+    );
+
+    const load = useCallback(async (query: ServiceQuery, silent = false) => {
         if (!user) {
             setServices([]);
             setLoading(false);
             return;
         }
 
-        setLoading(true);
-        setError(null);
+        lastQuery.current = query;
+        if (!silent) {
+            setLoading(true);
+            setError(null);
+        }
         try {
-            let query = supabase
+            let q = supabase
                 .from('domestik_services')
                 .select('*, client:domestik_clients(*)')
                 .eq('user_id', user.id) // Filtro explícito por user_id
                 .order('date', { ascending: false });
 
-            if (clientId) query = query.eq('client_id', clientId);
-            if (startDate) query = query.gte('date', startDate);
-            if (endDate) query = query.lte('date', endDate);
+            if (query.clientId) q = q.eq('client_id', query.clientId);
+            if (query.startDate) q = q.gte('date', query.startDate);
+            if (query.endDate) q = q.lte('date', query.endDate);
 
-            const { data, error: fetchError } = await query;
+            const { data, error: fetchError } = await q;
 
             if (fetchError) {
                 console.error('Error fetching services:', fetchError);
                 throw new Error('Failed to fetch services');
             }
-            
+
             if (data) setServices(data as Service[]);
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to fetch services';
             setError(errorMsg);
             showError(errorMsg);
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
-    };
+    }, [user, showError]);
 
-    const addService = async (service: Omit<Service, 'id' | 'created_at'>): Promise<{ success: boolean; error?: string }> => {
+    const fetchServices = useCallback(
+        (clientId?: string, startDate?: string, endDate?: string) =>
+            load({ clientId, startDate, endDate }),
+        [load]
+    );
+
+    // Repete a última consulta feita (silenciosamente) - usado após criar/editar/apagar
+    const refreshServices = useCallback(() => {
+        return lastQuery.current ? load(lastQuery.current, true) : Promise.resolve();
+    }, [load]);
+
+    const addService = useCallback(async (service: Omit<Service, 'id' | 'created_at'>): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -271,17 +298,17 @@ export function useServices(): UseServicesReturn {
                 console.error('Error adding service:', insertError);
                 throw new Error('Failed to add service');
             }
-            
-            // Não atualizamos o estado localmente aqui
-            // O componente pai deve fazer refetch para aplicar os filtros corretamente
+
+            // Atualiza a lista com os filtros atualmente ativos
+            await refreshServices();
             return { success: true };
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to add service';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user, refreshServices]);
 
-    const updateService = async (id: string, updates: Partial<Service>): Promise<{ success: boolean; error?: string }> => {
+    const updateService = useCallback(async (id: string, updates: Partial<Service>): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -319,16 +346,15 @@ export function useServices(): UseServicesReturn {
                 throw new Error('Failed to update service');
             }
 
-            // Não atualizamos o estado localmente aqui
-            // O componente pai deve fazer refetch para aplicar os filtros corretamente
+            await refreshServices();
             return { success: true };
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to update service';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user, isOwner, services, refreshServices]);
 
-    const deleteService = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    const deleteService = useCallback(async (id: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
         }
@@ -350,23 +376,23 @@ export function useServices(): UseServicesReturn {
                 console.error('Error deleting service:', deleteError);
                 throw new Error('Failed to delete service');
             }
-            
-            // Não atualizamos o estado localmente aqui
-            // O componente pai deve fazer refetch para aplicar os filtros corretamente
+
+            await refreshServices();
             return { success: true };
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to delete service';
             return { success: false, error: errorMsg };
         }
-    };
+    }, [user, isOwner, refreshServices]);
 
     useEffect(() => {
         if (!user) {
             setServices([]);
             setLoading(false);
+            lastQuery.current = null;
         }
-        // Não chamamos fetchServices aqui - o App.tsx controla isso com base na data selecionada
+        // O carregamento inicial e por período é controlado pelo App.tsx
     }, [user]);
 
-    return { services, loading, error, fetchServices, addService, updateService, deleteService, isOwner };
+    return { services, loading, error, fetchServices, refreshServices, addService, updateService, deleteService, isOwner };
 }
