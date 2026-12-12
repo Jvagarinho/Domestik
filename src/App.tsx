@@ -50,6 +50,8 @@ function AppContent() {
   // Âmbito de visualização do admin: null = toda a instância (os clientes
   // nunca têm âmbito - os dados deles são sempre só os seus, via RLS)
   const [scopeUserId, setScopeUserId] = useState<string | null>(null);
+  // Intervalo de tempo do histórico: 'lastMonth' (mês selecionado, predefinido) ou 'all' (todos)
+  const [historyTimeRange, setHistoryTimeRange] = useState<'lastMonth' | 'all'>('lastMonth');
   const { profiles } = useProfiles({ enabled: isAdmin && !demoMode });
   const currencySymbol = language === 'pt' ? '€' : '$';
 
@@ -451,6 +453,8 @@ function AppContent() {
             onEdit={isAdmin && !demoMode ? handleEditService : undefined}
             onAdd={isAdmin && !demoMode ? () => setIsServiceModalOpen(true) : undefined}
             selectedDate={selectedDate}
+            timeRange={historyTimeRange}
+            onTimeRangeChange={setHistoryTimeRange}
           />
         </>
       )}

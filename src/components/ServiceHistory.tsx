@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import type { Service, Client } from '../types';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Filter, Trash2, Edit2, ChevronDown, ChevronUp, X, Download, Plus } from 'lucide-react';
+import { Filter, Trash2, Edit2, ChevronDown, ChevronUp, X, Download, Plus, Clock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useToast } from '../hooks/useToast';
 import { useConfirmModal } from './ConfirmModal';
@@ -10,6 +10,7 @@ import { ExportModal } from './ExportModal';
 
 type SortField = 'date' | 'value' | 'client';
 type SortOrder = 'asc' | 'desc';
+type TimeRange = 'lastMonth' | 'all';
 
 interface ServiceHistoryProps {
     services: Service[];
@@ -20,9 +21,12 @@ interface ServiceHistoryProps {
     onEdit?: (service: Service) => void;
     onAdd?: () => void;
     selectedDate: Date;
+    /** Intervalo de tempo: 'lastMonth' (mês da data selecionada) ou 'all' (todos) */
+    timeRange?: TimeRange;
+    onTimeRangeChange?: (range: TimeRange) => void;
 }
 
-export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, selectedDate }: ServiceHistoryProps) {
+export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, selectedDate, timeRange = 'lastMonth', onTimeRangeChange }: ServiceHistoryProps) {
     const [filterClient, setFilterClient] = useState('');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -32,59 +36,80 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
     const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
     const [showFilters, setShowFilters] = useState(false);
     const [showExportModal, setShowExportModal] = useState(false);
+    const [range, setRange] = useState<TimeRange>(timeRange);
     const { t, language } = useI18n();
     const { success, error } = useToast();
     const { confirm, ConfirmModal } = useConfirmModal();
     const currencySymbol = language === 'pt' ? '€' : '$';
 
+    // Default to the selected month when no explicit range is given
+    const rangeStart = useMemo(() => {
+        if (range === 'all') return undefined;
+        const start = startOfMonth(selectedDate);
+        return format(start, 'yyyy-MM-dd');
+    }, [range, selectedDate]);
+
+    const rangeEnd = useMemo(() => {
+        if (range === 'all') return undefined;
+        const end = endOfMonth(selectedDate);
+        return format(end, 'yyyy-MM-dd');
+    }, [range, selectedDate]);
+
     // Apply all filters
-    let filteredServices = [...services];
+    let filteredServices = useMemo(() => {
+        let result = [...services];
 
-    // Filter by client
-    if (filterClient) {
-        filteredServices = filteredServices.filter(s => s.client_id === filterClient);
-    }
-
-    // Filter by date range
-    if (startDate) {
-        filteredServices = filteredServices.filter(s => s.date >= startDate);
-    }
-    if (endDate) {
-        filteredServices = filteredServices.filter(s => s.date <= endDate);
-    }
-
-    // Filter by value range
-    if (minValue) {
-        filteredServices = filteredServices.filter(s => s.total >= parseFloat(minValue));
-    }
-    if (maxValue) {
-        filteredServices = filteredServices.filter(s => s.total <= parseFloat(maxValue));
-    }
-
-    // Sort services
-    filteredServices.sort((a, b) => {
-        let comparison = 0;
-        switch (sortField) {
-            case 'date':
-                comparison = a.date.localeCompare(b.date);
-                break;
-            case 'value':
-                comparison = a.total - b.total;
-                break;
-            case 'client': {
-                const clientA = clients.find(c => c.id === a.client_id)?.name || '';
-                const clientB = clients.find(c => c.id === b.client_id)?.name || '';
-                comparison = clientA.localeCompare(clientB);
-                break;
-            }
+        // Time range: last month (the selected month) or all time
+        if (range === 'lastMonth') {
+            if (rangeStart) result = result.filter(s => s.date >= rangeStart);
+            if (rangeEnd) result = result.filter(s => s.date <= rangeEnd);
+        } else if (startDate) {
+            result = result.filter(s => s.date >= startDate);
         }
-        return sortOrder === 'asc' ? comparison : -comparison;
-    });
+        if (range === 'all' && endDate) {
+            result = result.filter(s => s.date <= endDate);
+        }
+
+        // Filter by client
+        if (filterClient) {
+            result = result.filter(s => s.client_id === filterClient);
+        }
+
+        // Filter by value range
+        if (minValue) {
+            result = result.filter(s => s.total >= parseFloat(minValue));
+        }
+        if (maxValue) {
+            result = result.filter(s => s.total <= parseFloat(maxValue));
+        }
+
+        // Sort services
+        result.sort((a, b) => {
+            let comparison = 0;
+            switch (sortField) {
+                case 'date':
+                    comparison = a.date.localeCompare(b.date);
+                    break;
+                case 'value':
+                    comparison = a.total - b.total;
+                    break;
+                case 'client': {
+                    const clientA = clients.find(c => c.id === a.client_id)?.name || '';
+                    const clientB = clients.find(c => c.id === b.client_id)?.name || '';
+                    comparison = clientA.localeCompare(clientB);
+                    break;
+                }
+            }
+            return sortOrder === 'asc' ? comparison : -comparison;
+        });
+
+        return result;
+    }, [services, clients, range, rangeStart, rangeEnd, startDate, endDate, filterClient, minValue, maxValue, sortField, sortOrder]);
 
     // Group by month (localized)
     const groups: { [key: string]: Service[] } = {};
     filteredServices.forEach(s => {
-const month = format(parseISO(s.date), 'MMMM yyyy', {
+        const month = format(parseISO(s.date), 'MMMM yyyy', {
             locale: language === 'pt' ? ptBR : undefined
         }).replace(/^[a-z]/, (char) => char.toUpperCase());
         if (!groups[month]) groups[month] = [];
@@ -108,7 +133,7 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
         }
     };
 
-    const hasActiveFilters = filterClient || startDate || endDate || minValue || maxValue;
+    const hasActiveFilters = filterClient || startDate || endDate || minValue || maxValue || range !== 'lastMonth';
 
     const clearAllFilters = () => {
         setFilterClient('');
@@ -118,6 +143,8 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
         setMaxValue('');
         setSortField('date');
         setSortOrder('desc');
+        setRange('lastMonth');
+        if (onTimeRangeChange) onTimeRangeChange('lastMonth');
     };
 
     return (
@@ -192,6 +219,29 @@ const month = format(parseISO(s.date), 'MMMM yyyy', {
                             alignItems: 'center',
                             justifyContent: 'center'
                         }}>!</span>}
+                    </button>
+                    <button
+                        onClick={() => {
+                            const next = range === 'lastMonth' ? 'all' : 'lastMonth';
+                            setRange(next);
+                            if (onTimeRangeChange) onTimeRangeChange(next);
+                        }}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '8px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #E5E7EB',
+                            background: range === 'all' ? '#F0FDF4' : 'white',
+                            color: range === 'all' ? '#10B981' : '#666',
+                            fontSize: '0.85rem',
+                            cursor: 'pointer'
+                        }}
+                        title={range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}
+                    >
+                        <Clock size={16} />
+                        {range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}
                     </button>
                 </div>
             </div>
