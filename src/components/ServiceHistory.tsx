@@ -44,13 +44,18 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
 
     // Default to the selected month when no explicit range is given
     const rangeStart = useMemo(() => {
-        if (range === 'all') return undefined;
+        if (range === 'all') {
+            // All months of the selected year
+            return format(new Date(selectedDate.getFullYear(), 0, 1), 'yyyy-MM-dd');
+        }
         const start = startOfMonth(selectedDate);
         return format(start, 'yyyy-MM-dd');
     }, [range, selectedDate]);
 
     const rangeEnd = useMemo(() => {
-        if (range === 'all') return undefined;
+        if (range === 'all') {
+            return format(new Date(selectedDate.getFullYear(), 11, 31), 'yyyy-MM-dd');
+        }
         const end = endOfMonth(selectedDate);
         return format(end, 'yyyy-MM-dd');
     }, [range, selectedDate]);
@@ -59,16 +64,9 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
     let filteredServices = useMemo(() => {
         let result = [...services];
 
-        // Time range: last month (the selected month) or all time
-        if (range === 'lastMonth') {
-            if (rangeStart) result = result.filter(s => s.date >= rangeStart);
-            if (rangeEnd) result = result.filter(s => s.date <= rangeEnd);
-        } else if (startDate) {
-            result = result.filter(s => s.date >= startDate);
-        }
-        if (range === 'all' && endDate) {
-            result = result.filter(s => s.date <= endDate);
-        }
+        // Time range: selected month (default) or all months of the selected year
+        if (rangeStart) result = result.filter(s => s.date >= rangeStart);
+        if (rangeEnd) result = result.filter(s => s.date <= rangeEnd);
 
         // Filter by client
         if (filterClient) {
