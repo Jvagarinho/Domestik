@@ -67,6 +67,9 @@ function AppContent() {
   const displayAppointments = applyScope(demoMode ? demoAppointments : appointments, scopeUserId);
   const displayLoading = demoMode ? false : (servicesLoading || clientsLoading);
 
+  // Um utilizador sem cliente associado vê apenas o modo somente leitura
+  const hasOwnClient = !!user && displayClients.some((c) => c.user_id === user.id);
+
   // O seletor de âmbito só faz sentido para admins com mais do que uma conta
   const showScope = isAdmin && !demoMode && activePage !== 'users' && profiles.length > 1;
 
@@ -409,7 +412,7 @@ function AppContent() {
         <>
           {displayLoading ? <DashboardSkeleton /> : <Dashboard services={displayServices} />}
 
-          {!isAdmin && (
+          {!isAdmin && !hasOwnClient && (
         <div className="card" style={{ marginBottom: '24px', background: '#F0F9FF', border: '1px solid #BAE6FD', display: 'flex', gap: '12px', alignItems: 'center' }}>
           <div style={{ padding: '10px', background: '#7DD3FC', borderRadius: '10px', color: 'white' }}>
             <Users size={20} />

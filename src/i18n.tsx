@@ -11,7 +11,7 @@ export const translations = {
     'nav.appointments': 'Appointments',
     'viewOnly.title': 'View-Only Mode',
     'viewOnly.description':
-      'Read-only access: you can view your own services and clients. Accounts associated with a client can also schedule their own appointments. Ask the administrator to make changes.',
+      'Your account must be associated with a client in the database. Ask the administrator to make changes.',
     'scope.label': 'User:',
     'scope.all': 'All users',
     'users.title': 'User Accounts',
@@ -199,9 +199,9 @@ export const translations = {
     'nav.charts': 'Gráficos',
     'nav.users': 'Utilizadores',
     'nav.appointments': 'Agenda',
-    'viewOnly.title': 'Modo somente leitura',
+    'viewOnly.title': 'Modo somente de leitura',
     'viewOnly.description':
-      'Acesso de apenas leitura: pode consultar os seus serviços e clientes. As contas associadas a um cliente também podem marcar os seus compromissos. Peça alterações ao administrador.',
+      'A sua conta terá de ser associada na base de dados de clientes. Peça alterações ao administrador.',
     'scope.label': 'Utilizador:',
     'scope.all': 'Todos os utilizadores',
     'users.title': 'Contas de utilizador',
