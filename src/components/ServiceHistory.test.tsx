@@ -47,8 +47,8 @@ describe('ServiceHistory - gating de escrita (viewer / modo demo)', () => {
         expect(screen.queryByLabelText('Edit service')).toBeNull();
         expect(screen.queryByLabelText('Delete service')).toBeNull();
         expect(screen.queryByText(en['fab.registerNewDay'])).toBeNull();
-        // O serviço continua visível para consulta
-        expect(screen.getByText('Maria Silva')).toBeTruthy();
+        // O serviço continua visível para consulta (também aparece no dropdown de cliente, por isso usamos getAllByText)
+        expect(screen.getAllByText('Maria Silva').length).toBeGreaterThanOrEqual(1);
     });
 
     it('com handlers mostra os botões de escrita', () => {
