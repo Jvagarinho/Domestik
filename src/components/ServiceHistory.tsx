@@ -2,14 +2,12 @@ import { useState, useMemo } from 'react';
 import type { Service, Client } from '../types';
 import { format, parseISO, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Filter, Trash2, Edit2, ChevronDown, ChevronUp, X, Download, Plus, Clock } from 'lucide-react';
+import { Trash2, Edit2, Download, Plus, Clock } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useToast } from '../hooks/useToast';
 import { useConfirmModal } from './ConfirmModal';
 import { ExportModal } from './ExportModal';
 
-type SortField = 'date' | 'value' | 'client';
-type SortOrder = 'asc' | 'desc';
 type TimeRange = 'lastMonth' | 'all';
 
 interface ServiceHistoryProps {
@@ -28,13 +26,6 @@ interface ServiceHistoryProps {
 
 export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, selectedDate, timeRange = 'lastMonth', onTimeRangeChange }: ServiceHistoryProps) {
     const [filterClient, setFilterClient] = useState('');
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
-    const [minValue, setMinValue] = useState('');
-    const [maxValue, setMaxValue] = useState('');
-    const [sortField, setSortField] = useState<SortField>('date');
-    const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-    const [showFilters, setShowFilters] = useState(false);
     const [showExportModal, setShowExportModal] = useState(false);
     const [range, setRange] = useState<TimeRange>(timeRange);
     const { t, language } = useI18n();
@@ -60,49 +51,22 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         return format(end, 'yyyy-MM-dd');
     }, [range, selectedDate]);
 
-    // Apply all filters
-    let filteredServices = useMemo(() => {
+    // Apply filters: time range (selected month by default, or all months of the year) + client
+    const filteredServices = useMemo(() => {
         let result = [...services];
 
-        // Time range: selected month (default) or all months of the selected year
         if (rangeStart) result = result.filter(s => s.date >= rangeStart);
         if (rangeEnd) result = result.filter(s => s.date <= rangeEnd);
 
-        // Filter by client
         if (filterClient) {
             result = result.filter(s => s.client_id === filterClient);
         }
 
-        // Filter by value range
-        if (minValue) {
-            result = result.filter(s => s.total >= parseFloat(minValue));
-        }
-        if (maxValue) {
-            result = result.filter(s => s.total <= parseFloat(maxValue));
-        }
-
-        // Sort services
-        result.sort((a, b) => {
-            let comparison = 0;
-            switch (sortField) {
-                case 'date':
-                    comparison = a.date.localeCompare(b.date);
-                    break;
-                case 'value':
-                    comparison = a.total - b.total;
-                    break;
-                case 'client': {
-                    const clientA = clients.find(c => c.id === a.client_id)?.name || '';
-                    const clientB = clients.find(c => c.id === b.client_id)?.name || '';
-                    comparison = clientA.localeCompare(clientB);
-                    break;
-                }
-            }
-            return sortOrder === 'asc' ? comparison : -comparison;
-        });
+        // Sort by date descending (newest first)
+        result.sort((a, b) => b.date.localeCompare(a.date));
 
         return result;
-    }, [services, clients, range, rangeStart, rangeEnd, startDate, endDate, filterClient, minValue, maxValue, sortField, sortOrder]);
+    }, [services, range, rangeStart, rangeEnd, filterClient]);
 
     // Group by month (localized)
     const groups: { [key: string]: Service[] } = {};
@@ -131,19 +95,7 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         }
     };
 
-    const hasActiveFilters = filterClient || startDate || endDate || minValue || maxValue || range !== 'lastMonth';
-
-    const clearAllFilters = () => {
-        setFilterClient('');
-        setStartDate('');
-        setEndDate('');
-        setMinValue('');
-        setMaxValue('');
-        setSortField('date');
-        setSortOrder('desc');
-        setRange('lastMonth');
-        if (onTimeRangeChange) onTimeRangeChange('lastMonth');
-    };
+    const hasActiveFilters = filterClient || range !== 'lastMonth';
 
     return (
         <div className="animate-fade-in">
@@ -189,35 +141,25 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                         <Download size={16} />
                         {t('export.button')}
                     </button>
-                    <button
-                        onClick={() => setShowFilters(!showFilters)}
+                    <select
+                        value={filterClient}
+                        onChange={e => setFilterClient(e.target.value)}
+                        aria-label={t('history.filterClient')}
                         style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
                             padding: '8px 12px',
+                            fontSize: '0.85rem',
                             borderRadius: '8px',
                             border: '1px solid #E5E7EB',
-                            background: hasActiveFilters ? '#F0FDF4' : 'white',
-                            color: hasActiveFilters ? '#10B981' : '#666',
-                            fontSize: '0.85rem',
+                            background: filterClient ? '#F0FDF4' : 'white',
+                            color: filterClient ? '#10B981' : '#666',
                             cursor: 'pointer'
                         }}
                     >
-                        <Filter size={16} />
-                        {t('history.filters')}
-                        {hasActiveFilters && <span style={{ 
-                            background: '#10B981', 
-                            color: 'white', 
-                            borderRadius: '50%', 
-                            width: '18px', 
-                            height: '18px', 
-                            fontSize: '0.7rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                        }}>!</span>}
-                    </button>
+                        <option value="">{t('history.filterClient')}</option>
+                        {clients.map(c => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </select>
                     <button
                         onClick={() => {
                             const next = range === 'lastMonth' ? 'all' : 'lastMonth';
@@ -243,155 +185,6 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                     </button>
                 </div>
             </div>
-
-            {/* Advanced Filters Panel */}
-            {showFilters && (
-                <div style={{ 
-                    background: 'white', 
-                    padding: '16px', 
-                    borderRadius: '12px', 
-                    marginBottom: '16px',
-                    border: '1px solid #E5E7EB',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
-                }}>
-                    {/* Client Filter */}
-                    <div style={{ marginBottom: '12px' }}>
-                        <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                            {t('history.filterClient')}
-                        </label>
-                        <select
-                            value={filterClient}
-                            onChange={e => setFilterClient(e.target.value)}
-                            style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                        >
-                            <option value="">{t('history.allClients')}</option>
-                            {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
-                    </div>
-
-                    {/* Date Range Filter */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.fromDate')}
-                            </label>
-                            <input
-                                type="date"
-                                value={startDate}
-                                onChange={e => setStartDate(e.target.value)}
-                                style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                            />
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.toDate')}
-                            </label>
-                            <input
-                                type="date"
-                                value={endDate}
-                                onChange={e => setEndDate(e.target.value)}
-                                style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Value Range Filter */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.minValue')}
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={minValue}
-                                onChange={e => setMinValue(e.target.value)}
-                                placeholder={currencySymbol}
-                                style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                            />
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.maxValue')}
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={maxValue}
-                                onChange={e => setMaxValue(e.target.value)}
-                                placeholder={currencySymbol}
-                                style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Sort Options */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', marginBottom: '12px' }}>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.sortBy')}
-                            </label>
-                            <select
-                                value={sortField}
-                                onChange={e => setSortField(e.target.value as SortField)}
-                                style={{ padding: '8px', fontSize: '0.85rem', width: '100%' }}
-                            >
-                                <option value="date">{t('history.sortDate')}</option>
-                                <option value="value">{t('history.sortValue')}</option>
-                                <option value="client">{t('history.sortClient')}</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#666', marginBottom: '4px' }}>
-                                {t('history.order')}
-                            </label>
-                            <button
-                                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                                style={{
-                                    padding: '8px 12px',
-                                    border: '1px solid #E5E7EB',
-                                    borderRadius: '6px',
-                                    background: 'white',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    fontSize: '0.85rem'
-                                }}
-                            >
-                                {sortOrder === 'asc' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                                {sortOrder === 'asc' ? t('history.ascending') : t('history.descending')}
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Clear Filters Button */}
-                    {hasActiveFilters && (
-                        <button
-                            onClick={clearAllFilters}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '8px 12px',
-                                border: '1px solid #FCA5A5',
-                                borderRadius: '6px',
-                                background: '#FEF2F2',
-                                color: '#DC2626',
-                                cursor: 'pointer',
-                                fontSize: '0.85rem',
-                                width: '100%',
-                                justifyContent: 'center'
-                            }}
-                        >
-                            <X size={16} />
-                            {t('history.clearFilters')}
-                        </button>
-                    )}
-                </div>
-            )}
 
             {Object.keys(groups).length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
@@ -495,10 +288,6 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                 selectedDate={selectedDate}
                 language={language}
                 filterClient={filterClient}
-                startDate={startDate}
-                endDate={endDate}
-                minValue={minValue}
-                maxValue={maxValue}
                 getClientName={(id) => clients.find(c => c.id === id)?.name || t('history.unknownClient')}
             />
         </div>
