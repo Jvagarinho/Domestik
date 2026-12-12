@@ -66,7 +66,7 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         result.sort((a, b) => b.date.localeCompare(a.date));
 
         return result;
-    }, [services, range, rangeStart, rangeEnd, filterClient]);
+    }, [services, rangeStart, rangeEnd, filterClient]);
 
     // Group by month (localized)
     const groups: { [key: string]: Service[] } = {};
@@ -94,8 +94,6 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
             error(result.error || t('toast.error'));
         }
     };
-
-    const hasActiveFilters = filterClient || range !== 'lastMonth';
 
     return (
         <div className="animate-fade-in">
