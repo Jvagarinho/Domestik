@@ -95,14 +95,17 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         }
     };
 
+    // Os três controlos por baixo do título têm sempre a mesma largura
+    // (flex: 1 1 0 + minWidth: 0), independentemente do texto que mostram.
     const actionStyle = (active: boolean) => ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         gap: '6px',
-        minWidth: '100px',
-        flex: '0 0 auto',
-        padding: '8px 12px',
+        flex: '1 1 0',
+        minWidth: 0,
+        height: '40px',
+        padding: '8px 10px',
         borderRadius: '8px',
         border: '1px solid #E5E7EB',
         background: active ? '#F0FDF4' : 'white',
@@ -112,16 +115,25 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         cursor: 'pointer'
     });
 
+    const labelStyle = {
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap'
+    } as const;
+
     return (
         <div className="animate-fade-in">
-            <div className="page-header" style={{ marginBottom: '16px' }}>
-                <h3 style={{ fontSize: '1.1rem' }}>{t('history.title')}</h3>
-                <div className="page-header-actions" style={{
+            {/* Título na sua própria linha; por baixo, os três controlos
+                com a mesma largura, lado a lado */}
+            <div style={{ marginBottom: '16px' }}>
+                <div style={{
                     display: 'flex',
-                    gap: '8px',
-                    flexWrap: 'wrap',
-                    alignItems: 'center'
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    flexWrap: 'wrap'
                 }}>
+                    <h3 style={{ fontSize: '1.1rem' }}>{t('history.title')}</h3>
                     {onAdd && (
                         <button
                             onClick={onAdd}
@@ -143,20 +155,25 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                             {t('fab.registerNewDay')}
                         </button>
                     )}
+                </div>
+                <div style={{
+                    display: 'flex',
+                    gap: '8px',
+                    marginTop: '12px',
+                    alignItems: 'stretch'
+                }}>
                     <button
                         onClick={() => setShowExportModal(true)}
                         style={actionStyle(false)}
                     >
-                        <Download size={16} />
-                        {t('export.button')}
+                        <Download size={16} style={{ flexShrink: 0 }} />
+                        <span style={labelStyle}>{t('export.button')}</span>
                     </button>
                     <select
                         value={filterClient}
                         onChange={e => setFilterClient(e.target.value)}
                         aria-label={t('history.filterClient')}
-                        style={{
-                            ...actionStyle(!!filterClient)
-                        }}
+                        style={actionStyle(!!filterClient)}
                     >
                         <option value="">{t('history.filterClient')}</option>
                         {clients.map(c => (
@@ -172,8 +189,8 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                         style={actionStyle(range === 'all')}
                         title={range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}
                     >
-                        <Clock size={16} />
-                        {range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}
+                        <Clock size={16} style={{ flexShrink: 0 }} />
+                        <span style={labelStyle}>{range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}</span>
                     </button>
                 </div>
             </div>
