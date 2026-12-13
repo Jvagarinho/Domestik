@@ -280,6 +280,7 @@ function AppContent() {
             >
               {t('nav.overview')}
             </button>
+            {isAdmin && (
             <button
               onClick={() => setActivePage('clients')}
               style={{
@@ -295,6 +296,7 @@ function AppContent() {
             >
               {t('nav.clients')}
             </button>
+            )}
             <button
               onClick={() => setActivePage('charts')}
               style={{
@@ -352,6 +354,7 @@ function AppContent() {
               <LayoutDashboard size={24} />
               <span>{t('nav.overview')}</span>
             </button>
+            {isAdmin && (
             <button
               className={`bottom-nav-item ${activePage === 'clients' ? 'active' : ''}`}
               onClick={() => setActivePage('clients')}
@@ -359,6 +362,7 @@ function AppContent() {
               <Users size={24} />
               <span>{t('nav.clients')}</span>
             </button>
+            )}
             <button
               className={`bottom-nav-item ${activePage === 'charts' ? 'active' : ''}`}
               onClick={() => setActivePage('charts')}
@@ -441,7 +445,7 @@ function AppContent() {
         </>
       )}
 
-      {activePage === 'clients' && (
+      {activePage === 'clients' && isAdmin && (
         <div className="card" style={{ marginBottom: '24px' }}>
           <div className="page-header" style={{ marginBottom: '16px' }}>
             <div>
