@@ -98,7 +98,10 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
     const actionStyle = (active: boolean) => ({
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: '6px',
+        minWidth: '100px',
+        flex: '0 0 auto',
         padding: '8px 12px',
         borderRadius: '8px',
         border: '1px solid #E5E7EB',
@@ -113,7 +116,12 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         <div className="animate-fade-in">
             <div className="page-header" style={{ marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '1.1rem' }}>{t('history.title')}</h3>
-                <div className="page-header-actions">
+                <div className="page-header-actions" style={{
+                    display: 'flex',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    alignItems: 'center'
+                }}>
                     {onAdd && (
                         <button
                             onClick={onAdd}
@@ -147,8 +155,7 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                         onChange={e => setFilterClient(e.target.value)}
                         aria-label={t('history.filterClient')}
                         style={{
-                            ...actionStyle(!!filterClient),
-                            minWidth: '140px'
+                            ...actionStyle(!!filterClient)
                         }}
                     >
                         <option value="">{t('history.filterClient')}</option>
