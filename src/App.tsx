@@ -215,6 +215,10 @@ function AppContent() {
               // Em modo demo não existe Users - repor o estado
               if (next) {
                 setActivePage('dashboard');
+                // Regenerar ao ativar: os dados fictícios vão até ao mês atual,
+                // mesmo que a app tenha ficado aberta desde o mês anterior
+                setDemoServices(generateDemoServices());
+                setDemoAppointments(generateDemoAppointments());
               }
             }}
             style={{

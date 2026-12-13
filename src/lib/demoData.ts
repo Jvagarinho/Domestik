@@ -9,25 +9,32 @@ export const demoClients: Client[] = [
   { id: 'demo-5', name: 'Fernanda Lima', color: '#FECA57', archived: false, created_at: new Date().toISOString() },
 ];
 
-// Generate demo services for the current year
+// Generate demo services from January up to the current month (inclusive).
+// The range is computed from "today" at generation time, so clicking DEMO in
+// any month always shows data for that month - never a fixed cut-off month
+// and never future dates within the current month.
 export function generateDemoServices(): Service[] {
   const services: Service[] = [];
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth(); // 0 = January
   const hourlyRates = [20, 22, 25, 18, 23];
-  
+
   // Generate services for each client
   demoClients.forEach((client, clientIndex) => {
-    // Generate 3-8 services per month for the last 6 months
-    for (let month = 0; month < 6; month++) {
+    // 3-8 services per month, from January to the current month
+    for (let month = 0; month <= currentMonth; month++) {
       const servicesCount = 3 + Math.floor(Math.random() * 6);
-      
+      // In the current month, don't invent services for days still to come
+      const maxDay = month === currentMonth ? Math.max(1, now.getDate()) : 28;
+
       for (let i = 0; i < servicesCount; i++) {
-        const day = 1 + Math.floor(Math.random() * 28);
+        const day = 1 + Math.floor(Math.random() * maxDay);
         const hours = 2 + Math.floor(Math.random() * 6);
         const rate = hourlyRates[clientIndex % hourlyRates.length];
-        
+
         services.push({
-          id: `demo-service-${client.id}-${month}-${i}`,
+          id: `demo-service-${client.id}-${currentYear}-${month}-${i}`,
           date: `${currentYear}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
           client_id: client.id,
           time_worked: hours,
@@ -39,7 +46,7 @@ export function generateDemoServices(): Service[] {
       }
     }
   });
-  
+
   // Sort by date descending
   return services.sort((a, b) => b.date.localeCompare(a.date));
 }
