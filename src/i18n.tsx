@@ -12,8 +12,6 @@ export const translations = {
     'viewOnly.title': 'View-Only Mode',
     'viewOnly.description':
       'Your account must be associated with a client in the database. Ask the administrator to make changes.',
-    'scope.label': 'User:',
-    'scope.all': 'All users',
     'users.title': 'User Accounts',
     'users.subtitle': 'Approve or revoke admin access for each account',
     'users.admin': 'Admin',
@@ -202,8 +200,6 @@ export const translations = {
     'viewOnly.title': 'Modo somente de leitura',
     'viewOnly.description':
       'A sua conta terá de ser associada na base de dados de clientes. Peça alterações ao administrador.',
-    'scope.label': 'Utilizador:',
-    'scope.all': 'Todos os utilizadores',
     'users.title': 'Contas de utilizador',
     'users.subtitle': 'Aprove ou revogue o acesso de administrador de cada conta',
     'users.admin': 'Administrador',

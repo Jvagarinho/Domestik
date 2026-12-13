@@ -10,10 +10,9 @@ import { ServiceForm } from './components/ServiceForm';
 import { AppointmentForm } from './components/AppointmentForm';
 import { ClientForm } from './components/ClientForm';
 import { UsersAdmin } from './components/UsersAdmin';
-import { ScopeSelector } from './components/ScopeSelector';
 import { LinkAccountModal } from './components/LinkAccountModal';
 import { useProfiles } from './hooks/useProfiles';
-import { applyScope, clientOwner } from './lib/scope';
+import { clientOwner } from './lib/scope';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { Login } from './components/Login';
 import { MonthSelector } from './components/MonthSelector';
@@ -47,9 +46,6 @@ function AppContent() {
   const [demoMode, setDemoMode] = useState(false);
   const [demoServices, setDemoServices] = useState<Service[]>([]);
   const [demoAppointments, setDemoAppointments] = useState<Appointment[]>([]);
-  // Âmbito de visualização do admin: null = toda a instância (os clientes
-  // nunca têm âmbito - os dados deles são sempre só os seus, via RLS)
-  const [scopeUserId, setScopeUserId] = useState<string | null>(null);
   // Intervalo de tempo do histórico: 'lastMonth' (mês selecionado, predefinido) ou 'all' (todos)
   const [historyTimeRange, setHistoryTimeRange] = useState<'lastMonth' | 'all'>('lastMonth');
   const { profiles } = useProfiles({ enabled: isAdmin && !demoMode });
@@ -61,24 +57,14 @@ function AppContent() {
     setDemoAppointments(generateDemoAppointments());
   }, []);
 
-  // Use demo data when in demo mode (o âmbito é reposto ao ativar o demo)
-  const displayClients = applyScope(demoMode ? demoClients : clients, scopeUserId);
-  const displayServices = applyScope(demoMode ? demoServices : services, scopeUserId);
-  const displayAppointments = applyScope(demoMode ? demoAppointments : appointments, scopeUserId);
+  // Use demo data when in demo mode
+  const displayClients = demoMode ? demoClients : clients;
+  const displayServices = demoMode ? demoServices : services;
+  const displayAppointments = demoMode ? demoAppointments : appointments;
   const displayLoading = demoMode ? false : (servicesLoading || clientsLoading);
 
   // Um utilizador sem cliente associado vê apenas o modo somente leitura
   const hasOwnClient = !!user && displayClients.some((c) => c.user_id === user.id);
-
-  // O seletor de âmbito só faz sentido para admins com mais do que uma conta
-  const showScope = isAdmin && !demoMode && activePage !== 'users' && profiles.length > 1;
-
-  // Se a conta com o âmbito escolhido desaparecer, voltar a "todos"
-  useEffect(() => {
-    if (scopeUserId && !profiles.some((profile) => profile.id === scopeUserId)) {
-      setScopeUserId(null);
-    }
-  }, [profiles, scopeUserId]);
 
   // Um único efeito controla o carregamento: o período depende da página
   // ativa (mês na visão geral, ano nos gráficos) e da data selecionada.
@@ -226,10 +212,9 @@ function AppContent() {
             onClick={() => {
               const next = !demoMode;
               setDemoMode(next);
-              // Em modo demo não existe Users nem âmbito - repor o estado
+              // Em modo demo não existe Users - repor o estado
               if (next) {
                 setActivePage('dashboard');
-                setScopeUserId(null);
               }
             }}
             style={{
@@ -397,16 +382,6 @@ function AppContent() {
       </>
 
       <MonthSelector selectedDate={selectedDate} onChange={setSelectedDate} />
-
-      {showScope && (
-        <div style={{ marginBottom: '16px' }}>
-          <ScopeSelector
-            profiles={profiles}
-            value={scopeUserId}
-            onChange={setScopeUserId}
-          />
-        </div>
-      )}
 
       {activePage === 'dashboard' && (
         <>
@@ -598,8 +573,8 @@ function AppContent() {
           initialData={editingService}
           onSave={async (s) => {
             // O serviço pertence à conta dona do cliente escolhido - assim
-            // cai sempre na conta certa, com ou sem âmbito selecionado
-            const owner = clientOwner(displayClients, s.client_id) ?? scopeUserId ?? undefined;
+            // cai sempre na conta certa
+            const owner = clientOwner(displayClients, s.client_id);
             const result = editingService
               ? await updateService(editingService.id, s)
               : await addService(s, owner);
@@ -624,7 +599,7 @@ function AppContent() {
           onSave={async (a) => {
             // O compromisso pertence à conta dona do cliente escolhido - assim
             // o cliente associado vê logo o compromisso como seu
-            const owner = clientOwner(displayClients, a.client_id) ?? scopeUserId ?? undefined;
+            const owner = clientOwner(displayClients, a.client_id);
             const result = editingAppointment
               ? await updateAppointment(editingAppointment.id, a)
               : await addAppointment(a, owner);
@@ -651,8 +626,7 @@ function AppContent() {
                 throw new Error(result.error);
               }
             } else {
-              // Com um utilizador no âmbito, o cliente fica dessa conta
-              const result = await addClient(n, c, scopeUserId ?? undefined);
+              const result = await addClient(n, c);
               if (!result.success) {
                 throw new Error(result.error);
               }

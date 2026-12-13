@@ -28,8 +28,7 @@ export interface UseProfilesReturn {
  *
  * A leitura de TODOS os perfis depende da policy "Admins can view all
  * profiles" - um cliente só receberia a própria linha, por isso o hook
- * só consulta quando `enabled` (o painel Users e o seletor de âmbito
- * são exclusivos de admins).
+ * só consulta quando `enabled` (o painel Users é exclusivo de admins).
  */
 export function useProfiles({ enabled = true }: UseProfilesOptions = {}): UseProfilesReturn {
     const { user, isAdmin } = useAuth();

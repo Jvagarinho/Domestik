@@ -65,8 +65,7 @@ export function useClients(): UseClientsReturn {
         }
     }, [user, showError]);
 
-    // ownerId: quando o admin está com um utilizador selecionado no seletor
-    // de âmbito, o registo passa a ser desse utilizador (não dele).
+    // ownerId: permite registar o cliente como sendo de outra conta (não dele).
     const addClient = useCallback(async (name: string, color: string, ownerId?: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };
@@ -322,9 +321,8 @@ export function useServices(): UseServicesReturn {
         return lastQuery.current ? load(lastQuery.current, true) : Promise.resolve();
     }, [load]);
 
-    // ownerId: com um utilizador selecionado no seletor de âmbito, o admin
-    // regista o serviço como sendo desse utilizador (RLS permite: INSERT é
-    // admin-only sem restrição de dono).
+    // ownerId: o admin regista o serviço como sendo da conta dona do cliente
+    // (RLS permite: INSERT é admin-only sem restrição de dono).
     const addService = useCallback(async (service: Omit<Service, 'id' | 'created_at'>, ownerId?: string): Promise<{ success: boolean; error?: string }> => {
         if (!user) {
             return { success: false, error: 'User not authenticated' };

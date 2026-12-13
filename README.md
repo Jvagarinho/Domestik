@@ -153,8 +153,6 @@ This is a self-hosted, single-instance app: whoever installs it (the first accou
 
 The first account created in a fresh database becomes admin automatically. Promote other accounts from the **Users** page (admin only).
 
-**Scope selector**: admins get a *User: All users / [account]* selector above the dashboard, clients and charts. It defaults to **All users** (the whole business) and can be narrowed to a single account; regular accounts never see it because their data is always only their own.
-
 ### Associating a client with a registered account
 
 Not every client will register in the app (age, preference, ...). A manually

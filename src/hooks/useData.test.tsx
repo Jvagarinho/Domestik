@@ -199,7 +199,7 @@ describe('useServices - mutações', () => {
         ]);
     });
 
-    it('aceita um ownerId: o admin regista o serviço como sendo do utilizador com o âmbito ativo', async () => {
+    it('aceita um ownerId: o admin regista o serviço como sendo de outro utilizador', async () => {
         const { result } = renderHook(() => useServices(), { wrapper });
 
         let outcome: { success: boolean; error?: string } | undefined;
@@ -433,7 +433,7 @@ describe('useAppointments - isolamento de dados', () => {
         expect(aptCalls('select').length).toBe(selectsAfterFetch + 1);
     });
 
-    it('aceita um ownerId: o admin agenda como sendo do utilizador com o âmbito ativo', async () => {
+    it('aceita um ownerId: o admin agenda como sendo de outro utilizador', async () => {
         const { result } = renderHook(() => useAppointments(), { wrapper });
 
         let outcome: { success: boolean; error?: string } | undefined;

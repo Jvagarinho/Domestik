@@ -101,17 +101,14 @@ const { data, error } = await supabase
 //  - admin        -> todas as linhas da instância
 ```
 
-O âmbito escolhido pelo admin no seletor ("Todos" ou um utilizador) é um
-filtro em memória (`src/lib/scope.ts`) - não altera o que a query devolve.
-
 ### 4. Centralização de Operações CRUD ✅
 
 Todas as operações na base de dados passam pelos hooks `useClients`,
 `useServices` e `useAppointments`:
 
-- ✅ `addClient` - cria cliente com `user_id` automático (ou o do utilizador com o âmbito ativo, para admins)
+- ✅ `addClient` - cria cliente com `user_id` automático
 - ✅ `updateClient` / `archiveClient` - só sobre registos carregados, com a policy RLS como fronteira final
-- ✅ `addService` - cria serviço com `user_id` automático (ou o do âmbito ativo)
+- ✅ `addService` - cria serviço com `user_id` automático
 - ✅ `updateService` / `deleteService` - só sobre registos carregados, com a policy RLS como fronteira final
 - ✅ `addAppointment` / `updateAppointment` / `deleteAppointment` - idem para compromissos; o `user_id` é o da conta dona do cliente escolhido
 
