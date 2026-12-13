@@ -72,7 +72,7 @@ The mobile layout was verified in a real browser at 375 px and 320 px:
 - **Touch targets**: action buttons keep a minimum 44 px touch area
 
 ### 🔐 Security & Privacy
-- **Secure Authentication**: Powered by Supabase Auth
+- **Secure Authentication**: Powered by Supabase Auth, with production auth e-mails delivered via Resend custom SMTP and customised Portuguese templates (see [EMAIL_SETUP.md](./EMAIL_SETUP.md))
 - **Data Isolation**: Regular accounts only see their own data; the instance admin (the account that installed the app) sees everything - enforced with Postgres Row Level Security
 - **Role-based Access**: The first account becomes admin; new accounts start view-only until an admin promotes them from the **Users** page
 
