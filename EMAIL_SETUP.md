@@ -19,7 +19,7 @@ O Cloudflare continua útil nesta configuração: é lá que ficam os registos D
 ## 1. Conta Resend e domínio verificado
 
 1. Criar conta em <https://resend.com> (plano gratuito: 100 e-mails/dia, 3.000/mês, até 3 domínios).
-2. Em **Domains → Add Domain**, adicionar um subdomínio dedicado aos e-mails de autenticação, por exemplo `auth.o-seu-dominio.com` (recomendado em vez do domínio raiz, para isolar a reputação de envio).
+2. Em **Domains → Add Domain**, adicionar um subdomínio dedicado aos e-mails de autenticação — no nosso caso `auth.domestik.iteriotech.com` (recomendado em vez do domínio raiz, para isolar a reputação de envio) — e escolher a região **Ireland (`eu-west-1`)**. Opções avançadas por defeito (return-path automático `send.…`, sending ativado, receiving/tracking desativados).
 3. Adicionar no vosso DNS (registos MX/SPF/DKIM que o Resend mostrar) e clicar em **Verify** até ficar *Verified*. Tipicamente demora minutos.
 4. (Recomendado) Adicionar um registo DMARC (`TXT _dmarc` → `v=DMARC1; p=none;`) e, no domínio do Resend, desativar *link/open tracking* (tracking de links pode corromper os links de confirmação do Supabase).
 
@@ -36,7 +36,7 @@ Painel do projeto → **Authentication → Email → SMTP Settings** → ativar 
 
 | Campo | Valor |
 |---|---|
-| Sender email | `no-reply@auth.o-seu-dominio.com` (tem de estar no domínio verificado) |
+| Sender email | `no-reply@auth.domestik.iteriotech.com` (tem de estar no domínio verificado) |
 | Sender name | `Domestik` |
 | Host | `smtp.resend.com` |
 | Port | `465` |
@@ -52,7 +52,7 @@ curl -X PATCH "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "smtp_admin_email": "no-reply@auth.o-seu-dominio.com",
+    "smtp_admin_email": "no-reply@auth.domestik.iteriotech.com",
     "smtp_host": "smtp.resend.com",
     "smtp_port": "465",
     "smtp_user": "resend",
