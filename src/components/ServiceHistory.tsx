@@ -95,9 +95,23 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
         }
     };
 
+    const actionStyle = (active: boolean) => ({
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px',
+        padding: '8px 12px',
+        borderRadius: '8px',
+        border: '1px solid #E5E7EB',
+        background: active ? '#F0FDF4' : 'white',
+        color: active ? '#10B981' : '#666',
+        fontSize: '0.85rem',
+        fontWeight: 500,
+        cursor: 'pointer'
+    });
+
     return (
         <div className="animate-fade-in">
-<div className="page-header" style={{ marginBottom: '16px' }}>
+            <div className="page-header" style={{ marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '1.1rem' }}>{t('history.title')}</h3>
                 <div className="page-header-actions">
                     {onAdd && (
@@ -123,18 +137,7 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                     )}
                     <button
                         onClick={() => setShowExportModal(true)}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            border: '1px solid #E5E7EB',
-                            background: 'white',
-                            color: '#666',
-                            fontSize: '0.85rem',
-                            cursor: 'pointer'
-                        }}
+                        style={actionStyle(false)}
                     >
                         <Download size={16} />
                         {t('export.button')}
@@ -144,13 +147,8 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                         onChange={e => setFilterClient(e.target.value)}
                         aria-label={t('history.filterClient')}
                         style={{
-                            padding: '8px 12px',
-                            fontSize: '0.85rem',
-                            borderRadius: '8px',
-                            border: '1px solid #E5E7EB',
-                            background: filterClient ? '#F0FDF4' : 'white',
-                            color: filterClient ? '#10B981' : '#666',
-                            cursor: 'pointer'
+                            ...actionStyle(!!filterClient),
+                            minWidth: '140px'
                         }}
                     >
                         <option value="">{t('history.filterClient')}</option>
@@ -164,18 +162,7 @@ export function ServiceHistory({ services, clients, onDelete, onEdit, onAdd, sel
                             setRange(next);
                             if (onTimeRangeChange) onTimeRangeChange(next);
                         }}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            border: '1px solid #E5E7EB',
-                            background: range === 'all' ? '#F0FDF4' : 'white',
-                            color: range === 'all' ? '#10B981' : '#666',
-                            fontSize: '0.85rem',
-                            cursor: 'pointer'
-                        }}
+                        style={actionStyle(range === 'all')}
                         title={range === 'all' ? t('history.rangeLastMonth') : t('history.rangeAll')}
                     >
                         <Clock size={16} />
