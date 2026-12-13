@@ -6,6 +6,16 @@ O plano gratuito do Supabase envia os e-mails de autenticação (confirmação d
 
 > ⚠️ A API key do Resend é um segredo. Só deve existir no campo "Password" do SMTP no painel do Supabase (ou em variáveis de servidor). **Nunca** em variáveis `VITE_*`, no frontend ou neste repositório.
 
+## Porque não usar só o Cloudflare?
+
+Ter o domínio no Cloudflare (plano gratuito) não dispensa um serviço de envio como o Resend:
+
+- **Email Routing** (grátis) só **recebe e reencaminha** correio de entrada para a vossa caixa — não envia e-mails transacionais.
+- O **Email Sending** da Cloudflare (beta, também com SMTP em `smtp.mx.cloudflare.net:465`) no plano gratuito só envia para **endereços de destino verificados na vossa conta** (ou seja, para vós próprios). Para enviar para endereços arbitrários — que é o caso dos registos e recuperações de clientes no Domestik — é preciso o **Workers Paid**.
+- O plano gratuito do Resend já permite enviar para qualquer destinatário (100/dia, 3.000/mês) a partir do vosso domínio verificado.
+
+O Cloudflare continua útil nesta configuração: é lá que ficam os registos DNS (SPF/DKIM/DMARC) do domínio de envio, e o Email Routing pode tratar do correio de entrada do domínio.
+
 ## 1. Conta Resend e domínio verificado
 
 1. Criar conta em <https://resend.com> (plano gratuito: 100 e-mails/dia, 3.000/mês, até 3 domínios).
